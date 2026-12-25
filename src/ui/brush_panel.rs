@@ -267,9 +267,9 @@ fn row(app: &mut App, ui: &mut Ui, id: &str, height: f32) {
         if custom && ui.button(RichText::new("Delete").color(Color32::from_rgb(230, 120, 110))).clicked() {
             app.lib.delete(id);
             let first = crate::settings::Settings::default().brushes;
-            for i in 0..3 {
+            for (i, first) in first.iter().enumerate() {
                 if app.brushes[i].id == id
-                    && let Some(b) = app.lib.get(&first[i]).cloned()
+                    && let Some(b) = app.lib.get(first).cloned()
                 {
                     app.set.brushes[i] = b.id.clone();
                     app.brushes[i] = b;

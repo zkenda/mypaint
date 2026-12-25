@@ -267,19 +267,19 @@ pub fn pad_window(app: &mut App, ctx: &Context) {
         let (rect, r) = ui.allocate_exact_size(vec2(w, w * pad::SIZE[1] as f32 / pad::SIZE[0] as f32), Sense::click_and_drag());
         drive_pad(app, ctx, &mut pad, rect, ui.layer_id());
         pad.paint(ui.painter(), rect);
-        if r.hovered() || pad.busy() {
-            if let Some(at) = app.pointer {
-                let scale = rect.width() / pad::SIZE[0] as f32;
-                let radius = match pad.mode {
-                    Mode::Pick => 6.0,
-                    Mode::Try => app.brushes[0].settings.size / 2.0 * scale,
-                    _ => pad.size / 2.0 * scale,
-                };
-                ctx.set_cursor_icon(egui::CursorIcon::None);
-                let p = ui.painter().with_clip_rect(rect);
-                p.circle_stroke(at, radius + 0.8, Stroke::new(1.0, Color32::from_black_alpha(130)));
-                p.circle_stroke(at, radius, Stroke::new(1.0, Color32::WHITE));
-            }
+        if (r.hovered() || pad.busy())
+            && let Some(at) = app.pointer
+        {
+            let scale = rect.width() / pad::SIZE[0] as f32;
+            let radius = match pad.mode {
+                Mode::Pick => 6.0,
+                Mode::Try => app.brushes[0].settings.size / 2.0 * scale,
+                _ => pad.size / 2.0 * scale,
+            };
+            ctx.set_cursor_icon(egui::CursorIcon::None);
+            let p = ui.painter().with_clip_rect(rect);
+            p.circle_stroke(at, radius + 0.8, Stroke::new(1.0, Color32::from_black_alpha(130)));
+            p.circle_stroke(at, radius, Stroke::new(1.0, Color32::WHITE));
         }
         ui.horizontal(|ui| {
             widgets::bar(ui, 120.0, "Knife", &mut pad.size, 8.0..=160.0, widgets::Scale::Even, widgets::pixels);

@@ -61,7 +61,7 @@ fn paint(e: &mut Engine, b: &mypaint::brushes::Brush, y: f64, color: [f32; 3], t
     let how = if b.id.starts_with("mixing") { How { using: Use::Blend, ..how } } else { how };
     let p = |i: usize| {
         let t = i as f64 / 240.0;
-        StrokePoint { time: i as f64 * 4.0, ..StrokePoint::new(400.0 + 3200.0 * t, y + 200.0 * (t * 9.0).sin(), 0.3 + 0.7 * (t * 3.14).sin() as f32) }
+        StrokePoint { time: i as f64 * 4.0, ..StrokePoint::new(400.0 + 3200.0 * t, y + 200.0 * (t * 9.0).sin(), 0.3 + 0.7 * (t * std::f64::consts::PI).sin() as f32) }
     };
     let mut flat = mypaint::flat::Flat::new(e.doc(), e.active().expect("a layer")).expect("the layer is in the painting");
     let (mut s, _) = Stroke::begin(e, b, how, p(0)).expect("the layer can be painted");
