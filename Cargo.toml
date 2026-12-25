@@ -1,0 +1,76 @@
+[package]
+name = "mypaint"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+description = "A no-fuss painting app: open it and paint."
+
+[dependencies]
+# The painting engine: PhotoCraft's crates (MIT OR Apache-2.0), pinned to one commit.
+photocraft-engine = { git = "https://github.com/storytold/photocraft", rev = "8514f6e448e083b0949ae4d168fb1434e7eb3578" }
+photocraft-doc = { git = "https://github.com/storytold/photocraft", rev = "8514f6e448e083b0949ae4d168fb1434e7eb3578" }
+photocraft-paint = { git = "https://github.com/storytold/photocraft", rev = "8514f6e448e083b0949ae4d168fb1434e7eb3578" }
+photocraft-raster = { git = "https://github.com/storytold/photocraft", rev = "8514f6e448e083b0949ae4d168fb1434e7eb3578" }
+photocraft-geom = { git = "https://github.com/storytold/photocraft", rev = "8514f6e448e083b0949ae4d168fb1434e7eb3578" }
+photocraft-color = { git = "https://github.com/storytold/photocraft", rev = "8514f6e448e083b0949ae4d168fb1434e7eb3578" }
+photocraft-compose = { git = "https://github.com/storytold/photocraft", rev = "8514f6e448e083b0949ae4d168fb1434e7eb3578" }
+photocraft-io = { git = "https://github.com/storytold/photocraft", rev = "8514f6e448e083b0949ae4d168fb1434e7eb3578" }
+photocraft-ops = { git = "https://github.com/storytold/photocraft", rev = "8514f6e448e083b0949ae4d168fb1434e7eb3578" }
+photocraft-format = { git = "https://github.com/storytold/photocraft", rev = "8514f6e448e083b0949ae4d168fb1434e7eb3578" }
+# Pen input on every desktop: Windows Ink, WinTab, macOS, X11 (XInput2) and Wayland (tablet v2).
+craft-tablet = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3", features = ["egui", "wayland", "wintab"] }
+
+eframe = { version = "0.37", default-features = false, features = ["wgpu", "wayland", "x11", "default_fonts"] }
+egui = { version = "0.37", default-features = false, features = ["serde"] }
+egui_extras = { version = "0.37", default-features = false, features = ["svg"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "tiff", "bmp"] }
+rfd = "0.17"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rayon = "1"
+log = "0.4"
+env_logger = { version = "0.11", default-features = false }
+dirs = "6"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[profile.dev]
+opt-level = 2
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "debuginfo"
+
+# PhotoCraft builds against its own pinned forks of these; use the same ones.
+[patch.crates-io]
+krilla = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
+hayro = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
+hayro-interpret = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
+hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
+hayro-jbig2 = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
+hayro-cmap = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
+hayro-postscript = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
+linesweeper = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
+vello_common = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
+vello_cpu = { git = "https://github.com/storytold/craft-libs", rev = "1e872cb47ad5b32bf2d2e3c5aa30e2b9eec913f3" }
+ecolor = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+emath = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+epaint = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui-winit = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui_glow = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui_extras = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui_kittest = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui_system_font_provider = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+eframe = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui_demo_lib = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "3825167ffcd80f99c1c72993f084d7cd86c50ba9" }
+winit = { git = "https://github.com/storytold/winit.git", rev = "60d49bec0ab21a0f085dd0f89587771d42fdeda4" }
