@@ -487,6 +487,12 @@ impl App {
             }
             match key {
                 Key::Escape => self.cancel(),
+                Key::Enter if self.ui.new_page.is_some() => {
+                    if let Some(size) = self.ui.new_page.take() {
+                        self.set.new_size = size;
+                        self.new_page(ctx, size);
+                    }
+                }
                 Key::Enter => self.confirm(),
                 _ => {
                     let a = self.set.keys.pressed(key, m).or_else(|| physical.and_then(|p| self.set.keys.pressed(p, m)));
@@ -899,6 +905,7 @@ impl App {
             self.tool = Tool::Brush;
         } else if self.crop.take().is_some() {
             self.tool = Tool::Brush;
+        } else if self.ui.close_a_window() {
         } else if self.ui.focus {
             let ctx = self.ui.ctx.clone();
             if let Some(ctx) = ctx {
@@ -1169,10 +1176,13 @@ impl App {
         self.page.view = Some(self.view);
         let changed = self.saved != Some(self.state());
         if changed || self.saved_page.as_ref() != Some(&self.page) || (history && !self.saved_history) {
+            // The paper is in the page's thumbnail, so a new one is worth a full save.
+            let painting = changed || self.saved_page.as_ref().is_none_or(|p| p.paper != self.page.paper);
+            let history = history && (changed || !self.saved_history);
             let steps = history.then(|| storage::steps_of(&self.engine.st().history));
-            self.saver.send(Job::Save { dir: self.book.dir_of(&self.page_id), doc: self.engine.doc().clone(), page: self.page.clone(), history: steps });
+            self.saver.send(Job::Save { dir: self.book.dir_of(&self.page_id), doc: self.engine.doc().clone(), painting, page: self.page.clone(), history: steps });
             self.saving = true;
-            self.saved_history = history;
+            self.saved_history = history || (!changed && self.saved_history);
             self.saved = Some(self.state());
             self.saved_page = Some(self.page.clone());
         }
