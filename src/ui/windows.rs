@@ -43,6 +43,19 @@ pub fn show(app: &mut App, ctx: &Context) {
     }
 }
 
+impl super::UiState {
+    /// Close the window a person would expect Escape to close; `false` if none is open.
+    pub fn close_a_window(&mut self) -> bool {
+        if self.new_page.take().is_some() || std::mem::take(&mut self.export.open) || std::mem::take(&mut self.versions) {
+            return true;
+        }
+        if std::mem::take(&mut self.timelapse) > 0 {
+            return true;
+        }
+        std::mem::take(&mut self.settings) || std::mem::take(&mut self.canvas_settings) || std::mem::take(&mut self.editor)
+    }
+}
+
 fn centered(app: &App, title: &'static str, size: Vec2) -> egui::Window<'static> {
     window(app, title, size).default_pos(app.canvas_area.center() - size / 2.0)
 }
@@ -613,7 +626,7 @@ fn new_page(app: &mut App, ctx: &Context) {
         go = ui.add_sized(vec2(300.0, 28.0), egui::Button::new(RichText::new("Start painting").color(Color32::WHITE)).fill(theme::ACCENT.gamma_multiply(0.6))).clicked();
     });
     app.ui.new_page = open.then_some(size);
-    if go || (open && ctx.input(|i| i.key_pressed(egui::Key::Enter))) {
+    if go {
         app.set.new_size = size;
         app.ui.new_page = None;
         app.new_page(ctx, size);

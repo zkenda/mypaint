@@ -226,7 +226,8 @@ pub fn versions(dir: &Path) -> Vec<Version> {
 
 /// Work for the saving thread.
 pub enum Job {
-    Save { dir: PathBuf, doc: Arc<Document>, page: Page, history: Option<Vec<Step>> },
+    /// `painting` is false when only what the page remembers besides its pixels changed.
+    Save { dir: PathBuf, doc: Arc<Document>, painting: bool, page: Page, history: Option<Vec<Step>> },
     Version { dir: PathBuf, doc: Arc<Document>, note: String },
     Frame { dir: PathBuf, doc: Arc<Document>, paper: Paper },
     /// Run something slow (an export) without holding up the canvas; its result is shown.
@@ -257,7 +258,11 @@ impl Saver {
                 let mut writer = PcraftWriter::new();
                 for job in inbox {
                     let note = match job {
-                        Job::Save { dir, doc, page, history } => Some(Done::Saved(save_page(&mut writer, &dir, &doc, &page, history.as_deref()))),
+                        Job::Save { dir, doc, painting, page, history } => {
+                            let doc = &doc;
+                            let r = if painting { save_painting(&mut writer, &dir, doc, &page) } else { Ok(()) };
+                            Some(Done::Saved(r.and_then(|()| save_rest(&mut writer, &dir, doc, &page, history.as_deref()))))
+                        }
                         Job::Version { dir, doc, note } => Some(Done::Note(save_version(&mut writer, &dir, &doc, &note))),
                         Job::Frame { dir, doc, paper } => {
                             if let Err(e) = crate::replay::record(&dir.join(REPLAY), &doc, &paper) {
@@ -310,7 +315,7 @@ impl Drop for Saver {
     }
 }
 
-fn save_page(w: &mut PcraftWriter, dir: &Path, doc: &Document, page: &Page, history: Option<&[Step]>) -> Result<(), String> {
+fn save_painting(w: &mut PcraftWriter, dir: &Path, doc: &Document, page: &Page) -> Result<(), String> {
     let e = |e: std::io::Error| e.to_string();
     std::fs::create_dir_all(dir).map_err(e)?;
     let (now, before) = (dir.join(PAINTING), dir.join(BACKUP));
@@ -328,6 +333,10 @@ fn save_page(w: &mut PcraftWriter, dir: &Path, doc: &Document, page: &Page, hist
             atomic_write(&dir.join(THUMB), png.get_ref()).map_err(e)?;
         }
     }
+    Ok(())
+}
+
+fn save_rest(w: &mut PcraftWriter, dir: &Path, doc: &Document, page: &Page, history: Option<&[Step]>) -> Result<(), String> {
     write_json(&dir.join(PAGE), page)?;
     if let Some(h) = history {
         save_history(w, dir, doc, h)?;
@@ -525,6 +534,11 @@ mod tests {
     use super::*;
     use crate::engine::{Engine, blank};
     use photocraft_geom::Rect;
+
+    fn save_page(w: &mut PcraftWriter, dir: &Path, doc: &Document, page: &Page, history: Option<&[Step]>) -> Result<(), String> {
+        save_painting(w, dir, doc, page)?;
+        save_rest(w, dir, doc, page, history)
+    }
 
     fn tempdir(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("mypaint-test-{name}-{}", std::process::id()));

@@ -589,3 +589,37 @@ fn every_brush_paints_erases_and_blends_on_the_canvas() {
     assert!(d.app.engine.notices.is_empty() && d.app.ui.toasts.is_empty(), "{:?}", d.app.ui.toasts);
     d.check_canvas();
 }
+
+#[test]
+fn enter_and_escape_work_in_windows() {
+    let mut d = Driver::new("windows");
+    d.key(Key::N, Modifiers::COMMAND);
+    d.app.ui.new_page = Some([640, 480]);
+    d.key(Key::Enter, Modifiers::NONE);
+    assert_eq!((d.app.engine.size(), d.app.ui.new_page), ([640, 480], None));
+    d.key(Key::Comma, Modifiers::COMMAND);
+    assert!(d.app.ui.settings);
+    d.key(Key::Escape, Modifiers::NONE);
+    assert!(!d.app.ui.settings);
+}
+
+#[test]
+fn looking_around_does_not_write_the_painting_again() {
+    let mut d = Driver::new("idle");
+    d.app.pick_brush("digital/opaque");
+    d.stroke([100.0, 300.0], [700.0, 300.0], |_| pressing(1.0));
+    d.app.save_now(true);
+    d.app.saver.wait();
+    let dir = d.app.book.dir_of(&d.app.page_id);
+    let written = |f: &str| std::fs::metadata(dir.join(f)).unwrap().modified().unwrap();
+    let (painting, undo) = (written("painting.pcraft"), written("undo.pcraft"));
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    d.app.view.center = [10.0, 20.0];
+    d.app.save_now(true);
+    d.app.saver.wait();
+    assert_eq!((written("painting.pcraft"), written("undo.pcraft")), (painting, undo));
+    let data = d.data.clone();
+    let again = Driver::open(data);
+    assert_eq!(again.app.view.center, [10.0, 20.0]);
+    assert_eq!(again.undo_steps(), 1);
+}
