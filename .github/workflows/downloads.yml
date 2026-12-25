@@ -1,0 +1,127 @@
+# Builds the app for Windows, macOS and Linux, tests it there, and packs it to download.
+#
+# - Push a version tag (v0.1.0): the downloads appear on the repository's Releases page.
+# - Or run it by hand (Actions > Downloads > Run workflow): they are at the bottom of the run's page.
+#
+# It does not run on every push: each run builds the whole engine three times, and GitHub counts a
+# minute on macOS about ten times.
+name: Downloads
+
+on:
+  push:
+    tags: ["v*"]
+    branches: [claude/fervent-fermat-omt7uq] # TEMPORARY: trying the workflow out
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Windows
+            runner: windows-2025
+            python: python
+            file: MyPaint-Windows.zip
+          - system: macOS
+            runner: macos-15
+            python: python3
+            file: MyPaint-macOS-Apple-silicon.zip
+          - system: Linux
+            runner: ubuntu-24.04
+            python: python3
+            file: MyPaint-Linux.tar.gz
+            screen: xvfb-run -a -s "-screen 0 1440x900x24"
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUSTUP_TOOLCHAIN: 1.97.0
+      CARGO_INCREMENTAL: 0
+    steps:
+      - name: Allow the engine's long file names
+        if: runner.os == 'Windows'
+        run: git config --system core.longpaths true
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+
+      # TEMPORARY: saves the engine build between tries of this workflow
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-on-failure: true
+
+      - name: Install a screen to test on
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb imagemagick mesa-vulkan-drivers libxkbcommon-x11-0
+
+      - name: Test
+        run: cargo test --release --locked
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Pack
+        run: ${{ matrix.python }} packaging/package.py
+
+      - name: Start the packed app
+        run: ${{ matrix.screen }} ${{ matrix.python }} packaging/try.py
+
+      - name: Keep what it looked like
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tried-on-${{ matrix.system }}
+          path: |
+            dist/screen-*.png
+            dist/app.log
+          if-no-files-found: ignore
+
+      - name: Offer the download
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/${{ matrix.file }}
+          archive: false
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: MyPaint-*
+          path: downloads
+          merge-multiple: true
+
+      # A release made on the website brings its tag along, and is only given the files.
+      - name: Publish
+        run: |
+          ls -l downloads
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "MyPaint $TAG" --notes-file packaging/download-notes.md
+          gh release upload "$TAG" downloads/MyPaint-* --clobber

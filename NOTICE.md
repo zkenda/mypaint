@@ -5,8 +5,8 @@ the MIT License or the Apache License 2.0, at your option.
 <https://github.com/storytold/photocraft>, <https://github.com/storytold/craft-libs>
 
 PhotoCraft contains third-party material of its own, listed in the `NOTICE` and `ATTRIBUTION.md`
-files of its repository. Include them, and the licenses of the Rust crates in `Cargo.lock`, when you
-give a built copy of this app to someone else. PhotoCraft's name and logos are trademarks of the
+files of its repository. `packaging/package.py` puts them, and the licenses of all Rust crates in the
+app, into every download as `LICENSES-of-others.txt`. PhotoCraft's name and logos are trademarks of the
 ArtCraft Team; this app is not made or endorsed by them.
 
 **Lucide** icons (`assets/icons`), © Lucide Icons and Contributors, ISC License. Some derive from
