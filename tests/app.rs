@@ -623,3 +623,177 @@ fn looking_around_does_not_write_the_painting_again() {
     assert_eq!(again.app.view.center, [10.0, 20.0]);
     assert_eq!(again.undo_steps(), 1);
 }
+
+/// A stroke by a shaky hand: it drifts `off` pixels to both sides of the way from `from` to `to`.
+fn shaky(d: &mut Driver, from: [f64; 2], to: [f64; 2], off: f64) {
+    let (x, y) = (to[0] - from[0], to[1] - from[1]);
+    let n = x.hypot(y);
+    for i in 0..=40 {
+        let t = f64::from(i) / 40.0;
+        let o = (t * 11.0).sin() * off * t;
+        let p = d.at([from[0] + x * t - y / n * o, from[1] + y * t + x / n * o]);
+        d.feed.set(pressing(0.8));
+        let mut e = vec![Event::PointerMoved(p)];
+        if i == 0 {
+            e.push(d.button(p, PointerButton::Primary, true));
+        } else if i == 40 {
+            e.push(d.button(p, PointerButton::Primary, false));
+        }
+        d.frame(e);
+    }
+    d.feed.set(None);
+    d.frame(Vec::new());
+}
+
+/// The painted pixel furthest from the line through `a` and `b`, and how many there are.
+fn furthest(d: &Driver, a: [f64; 2], b: [f64; 2]) -> (f64, usize) {
+    let r = photocraft_compose::render(d.app.engine.doc(), Px::new(0, 0, 800, 600));
+    let n = (b[0] - a[0]).hypot(b[1] - a[1]);
+    let (mut far, mut count) = (0.0f64, 0);
+    for (i, _) in r.px.iter().enumerate().filter(|(_, p)| p[3] > 0.3) {
+        let (x, y) = ((i % 800) as f64 + 0.5, (i / 800) as f64 + 0.5);
+        far = far.max(((x - a[0]) * (b[1] - a[1]) - (y - a[1]) * (b[0] - a[0])).abs() / n);
+        count += 1;
+    }
+    (far, count)
+}
+
+#[test]
+fn strokes_follow_the_perspective_ruler() {
+    use mypaint::perspective::Perspective;
+    let mut d = Driver::new("ruler");
+    let p = Perspective { ruler: true, ..Perspective::new(2, [800, 600]) };
+    let goal = p.point(1).unwrap();
+    d.app.page.perspective = Some(p);
+    let from = [200.0, 500.0];
+    let to = [from[0] + (goal[0] - from[0]) * 0.4, from[1] + (goal[1] - from[1]) * 0.4];
+    // A dry brush and a wet one.
+    for (id, wide) in [("ink/g-pen", 6.0), ("oil/bristle-flat", 12.0)] {
+        d.app.pick_brush(id);
+        d.app.brush_mut().settings.size = wide;
+        shaky(&mut d, from, to, 14.0);
+        let (far, painted) = furthest(&d, from, goal);
+        assert!(far < f64::from(wide) && painted > 500, "{id}: {far} pixels off the line, {painted} painted");
+        assert_eq!(d.undo_steps(), 1);
+        d.check_canvas();
+        d.key(Key::Z, Modifiers::COMMAND);
+    }
+    // V turns it off, and the same hand draws freely.
+    d.key(Key::V, Modifiers::NONE);
+    d.app.pick_brush("ink/g-pen");
+    d.app.brush_mut().settings.size = 6.0;
+    shaky(&mut d, from, to, 14.0);
+    assert!(furthest(&d, from, goal).0 > 10.0);
+    d.key(Key::Z, Modifiers::COMMAND);
+    d.key(Key::V, Modifiers::NONE);
+    // The line tool as well, and the eraser takes the line away again.
+    d.app.set_tool(Tool::Line);
+    d.stroke(from, [to[0], to[1] + 25.0], |_| None);
+    let (far, painted) = furthest(&d, from, goal);
+    assert!(far < 6.0 && painted > 500, "line: {far} pixels off, {painted} painted");
+    d.app.pick_brush("erasers/hard-eraser");
+    d.app.brush_mut().settings.size = 16.0;
+    shaky(&mut d, from, to, 14.0);
+    let left = furthest(&d, from, goal).1;
+    assert!(left * 10 < painted, "{left} of {painted} pixels are left");
+}
+
+#[test]
+fn a_tap_with_the_ruler_on_is_still_a_dot() {
+    let mut d = Driver::new("dot");
+    d.app.page.perspective = Some(mypaint::perspective::Perspective { ruler: true, ..Default::default() });
+    d.app.pick_brush("digital/opaque");
+    d.app.brush_mut().settings.size = 20.0;
+    d.stroke([400.0, 300.0], [400.3, 300.2], |_| pressing(1.0));
+    assert!(d.color(400, 300)[3] > 0.9 && d.color(430, 300)[3] < 0.01);
+    assert_eq!(d.undo_steps(), 1);
+}
+
+#[test]
+fn the_perspective_is_set_up_kept_and_taken_back() {
+    let mut d = Driver::new("setup");
+    // The first time there is something to set up, and Escape leaves nothing behind.
+    d.key(Key::V, Modifiers::SHIFT);
+    assert_eq!(d.app.tool, Tool::Perspective);
+    assert!(d.app.page.perspective.is_some_and(|p| p.grid && !p.ruler));
+    d.key(Key::Escape, Modifiers::NONE);
+    assert_eq!((d.app.tool, d.app.page.perspective), (Tool::Brush, None));
+
+    d.key(Key::V, Modifiers::ALT);
+    let before = d.app.page.perspective.unwrap();
+    let end = before.guides[0][0][0];
+    d.stroke(end, [end[0] + 10.0, end[1] + 60.0], |_| pressing(0.5));
+    let after = d.app.page.perspective.unwrap();
+    assert!((after.guides[0][0][0][1] - end[1] - 60.0).abs() < 0.5, "the line's end follows the pen");
+    assert_ne!(after.point(0), before.point(0));
+    assert_eq!((after.point(1), d.undo_steps()), (before.point(1), 0));
+    d.key(Key::Enter, Modifiers::NONE);
+    assert_eq!((d.app.tool, d.app.page.perspective), (Tool::Brush, Some(after)));
+
+    // Escape takes back only what this visit changed.
+    d.key(Key::V, Modifiers::ALT);
+    d.stroke(after.origin, [100.0, 500.0], |_| None);
+    assert_ne!(d.app.page.perspective, Some(after));
+    d.key(Key::Escape, Modifiers::NONE);
+    assert_eq!(d.app.page.perspective, Some(after));
+
+    // The grid and the ruler have a switch each.
+    let on = |d: &Driver| d.app.page.perspective.map(|p| (p.grid, p.ruler)).unwrap();
+    assert_eq!(on(&d), (true, true));
+    d.key(Key::V, Modifiers::SHIFT);
+    assert_eq!((on(&d), d.app.tool), ((false, true), Tool::Brush));
+    d.key(Key::V, Modifiers::NONE);
+    assert_eq!(on(&d), (false, false));
+    d.key(Key::V, Modifiers::SHIFT);
+    assert_eq!(on(&d), (true, false));
+
+    // It belongs to the page: a new one has none, and it is there again after a restart.
+    let ctx = d.ctx.clone();
+    let kept = d.app.page.perspective;
+    d.app.new_page(&ctx, [500, 500]);
+    assert_eq!(d.app.page.perspective, None);
+    d.key(Key::PageUp, Modifiers::NONE);
+    assert_eq!(d.app.page.perspective, kept);
+    d.app.save_now(true);
+    d.app.saver.wait();
+    let again = Driver::open(d.data.clone());
+    assert_eq!(again.app.page.perspective, kept);
+}
+
+#[test]
+fn the_perspective_stays_on_the_drawing_when_the_page_changes() {
+    use serde_json::json;
+    let mut d = Driver::new("reshape");
+    let p = mypaint::perspective::Perspective::new(2, [800, 600]);
+    d.app.page.perspective = Some(p);
+    let near = |d: &Driver, want: [f64; 2]| {
+        let is = d.app.page.perspective.unwrap().point(0).unwrap();
+        assert!((is[0] - want[0]).hypot(is[1] - want[1]) < 0.01, "{is:?} instead of {want:?}");
+    };
+    let [x, y] = p.point(0).unwrap();
+    assert!(d.app.reshape("image.crop", json!({ "x": 100, "y": -50, "width": 600, "height": 500 })));
+    near(&d, [x - 100.0, y + 50.0]);
+    d.app.pick_brush("digital/opaque");
+    d.stroke([100.0, 100.0], [300.0, 100.0], |_| pressing(1.0));
+    assert!(d.app.reshape("image.imageRotation.90cw", json!({})));
+    near(&d, [500.0 - (y + 50.0), x - 100.0]);
+    assert!(d.app.reshape("image.imageSize", json!({ "width": 250, "height": 300 })));
+    near(&d, [(450.0 - y) / 2.0, (x - 100.0) / 2.0]);
+    // Back through all of it and forth again.
+    for _ in 0..3 {
+        d.key(Key::Z, Modifiers::COMMAND);
+    }
+    near(&d, [x - 100.0, y + 50.0]);
+    d.key(Key::Z, Modifiers::COMMAND);
+    near(&d, [x, y]);
+    assert_eq!(d.app.engine.size(), [800, 600]);
+    for _ in 0..4 {
+        d.key(Key::Z, Modifiers::COMMAND | Modifiers::SHIFT);
+    }
+    near(&d, [(450.0 - y) / 2.0, (x - 100.0) / 2.0]);
+    // In the middle of setting it up, too: Escape goes back to lines that still fit.
+    d.key(Key::V, Modifiers::ALT);
+    assert!(d.app.reshape("image.imageRotation.flipCanvasHorizontal", json!({})));
+    d.key(Key::Escape, Modifiers::NONE);
+    near(&d, [250.0 - (450.0 - y) / 2.0, (x - 100.0) / 2.0]);
+}

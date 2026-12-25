@@ -13,6 +13,7 @@ use crate::canvas::Outline;
 use crate::export;
 use crate::keymap::{Action, Binding};
 use crate::paper;
+use crate::perspective::Perspective;
 use crate::settings::{Mirror, ShapeKind, bytes};
 
 pub mod board;
@@ -191,7 +192,7 @@ fn top(app: &mut App, ui: &mut Ui) {
             });
             ui.menu_button("View", |ui| {
                 ui.set_min_width(230.0);
-                for a in [Action::Fit, Action::ActualSize, Action::Flip, Action::ResetRotation, Action::HideUi, Action::Focus, Action::Reference, Action::Palette] {
+                for a in [Action::Fit, Action::ActualSize, Action::Flip, Action::ResetRotation, Action::HideUi, Action::Focus, Action::Reference, Action::Palette, Action::PerspectiveGrid, Action::PerspectiveRuler, Action::PerspectiveSetup] {
                     entry(app, ui, a);
                 }
             });
@@ -233,6 +234,16 @@ fn top(app: &mut App, ui: &mut Ui) {
                 app.act(&ctx, Action::Symmetry);
             }
             egui::Popup::context_menu(&r).show(|ui| mirror_menu(app, ui));
+            let on = |f: fn(&Perspective) -> bool| app.page.perspective.as_ref().is_some_and(f);
+            for (a, on) in [(Action::PerspectiveGrid, on(|p| p.grid)), (Action::PerspectiveRuler, on(|p| p.ruler))] {
+                let r = icon_button(ui, a.icon().unwrap_or("circle"), 32.0, on, &format!("{}. Right-click to set it up", tip(app, a)));
+                let ctx = ui.ctx().clone();
+                if r.clicked() {
+                    app.act(&ctx, a);
+                } else if r.secondary_clicked() {
+                    app.act(&ctx, Action::PerspectiveSetup);
+                }
+            }
             act(app, ui, Action::Physical, app.set.physical);
             act(app, ui, Action::Flip, app.view.flip);
         });
@@ -388,7 +399,7 @@ fn bottom(app: &mut App, ui: &mut Ui) {
 
 /// What the current tool can be told, in a small bar at the top of the canvas.
 fn options(app: &mut App, ctx: &Context) {
-    let has = matches!(app.tool, Tool::Fill | Tool::Wand | Tool::Shape | Tool::Transform | Tool::Crop) || app.engine.has_selection();
+    let has = matches!(app.tool, Tool::Fill | Tool::Wand | Tool::Shape | Tool::Transform | Tool::Crop | Tool::Perspective) || app.engine.has_selection();
     if !has {
         return;
     }
@@ -436,9 +447,10 @@ fn options(app: &mut App, ctx: &Context) {
                         }
                         widgets::hint(ui, "Drag the edges in or out. Enter applies, Esc cancels");
                     }
+                    Tool::Perspective => perspective(app, ui),
                     _ => {}
                 }
-                if app.engine.has_selection() && !matches!(app.tool, Tool::Transform | Tool::Crop) {
+                if app.engine.has_selection() && !matches!(app.tool, Tool::Transform | Tool::Crop | Tool::Perspective) {
                     for (a, name) in [(Action::Deselect, "Deselect"), (Action::InvertSelection, "Invert"), (Action::Clear, "Clear"), (Action::Transform, "Transform")] {
                         if ui.button(name).on_hover_text(tip(app, a)).clicked() {
                             app.act(ctx, a);
@@ -450,6 +462,45 @@ fn options(app: &mut App, ctx: &Context) {
                 }
             });
         });
+    });
+}
+
+/// Setting up the perspective: how many vanishing points, and what to show of them.
+fn perspective(app: &mut App, ui: &mut Ui) {
+    let size = app.engine.size();
+    ui.vertical(|ui| {
+        ui.set_max_width((app.canvas_area.width() - 44.0).clamp(220.0, 960.0));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            if let Some(p) = &mut app.page.perspective {
+                let mut points = p.points;
+                for (n, name) in [(1, "1 point"), (2, "2 points"), (3, "3 points")] {
+                    ui.selectable_value(&mut points, n, name);
+                }
+                if points != p.points {
+                    *p = p.with_points(points, size);
+                }
+                ui.separator();
+                widgets::switch(ui, &mut p.grid, "Grid");
+                ui.add_enabled_ui(p.grid, |ui| {
+                    for (on, name) in p.surfaces.iter_mut().zip(["Floor", "Wall 1", "Wall 2"]) {
+                        ui.toggle_value(on, name);
+                    }
+                    let most = size[0].max(size[1]) as f32 / 2.0;
+                    bar(ui, 110.0, "Tiles", &mut p.tile, 8.0..=most.max(16.0), Scale::Fine, pixels);
+                });
+                ui.separator();
+                widgets::switch(ui, &mut p.ruler, "Ruler");
+                ui.separator();
+                if ui.button("Start over").clicked() {
+                    *p = Perspective { grid: p.grid, ruler: p.ruler, ..Perspective::new(p.points, size) };
+                }
+            }
+            if ui.button(RichText::new("Done").color(Color32::WHITE)).clicked() {
+                app.set_tool(Tool::Brush);
+            }
+        });
+        widgets::hint(ui, "Lay both lines of a color over edges that run the same way. Enter keeps it, Esc goes back");
     });
 }
 

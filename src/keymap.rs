@@ -71,6 +71,11 @@ actions! {
         Reference "Reference board" "Shift+F";
         Symmetry "Symmetry on / off" "Y";
     }
+    "Perspective" {
+        PerspectiveRuler "Perspective ruler" "V";
+        PerspectiveGrid "Perspective grid" "Shift+V";
+        PerspectiveSetup "Set up the perspective" "Alt+V";
+    }
     "Edit" {
         Undo "Undo" "Ctrl+Z";
         Redo "Redo" "Ctrl+Shift+Z";
@@ -143,6 +148,8 @@ impl Action {
             Self::Focus => "maximize",
             Self::Fit => "minimize",
             Self::Symmetry => "between-vertical-end",
+            Self::PerspectiveGrid => "perspective-grid",
+            Self::PerspectiveRuler | Self::PerspectiveSetup => "perspective-ruler",
             Self::NewPage | Self::Sketchbook => "notebook",
             _ => return None,
         })

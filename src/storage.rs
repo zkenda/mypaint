@@ -16,6 +16,7 @@ use photocraft_ops::{History, LayerTarget};
 use serde::{Deserialize, Serialize};
 
 use crate::paper::Paper;
+use crate::perspective::Perspective;
 use crate::view::View;
 
 const PAINTING: &str = "painting.pcraft";
@@ -41,13 +42,15 @@ pub struct Page {
     pub view: Option<View>,
     pub active_layer: Option<u64>,
     pub references: Vec<Reference>,
+    /// Once it was set up.
+    pub perspective: Option<Perspective>,
     /// Seconds spent painting.
     pub worked: f64,
 }
 
 impl Default for Page {
     fn default() -> Self {
-        Self { name: "Untitled".into(), paper: Paper::default(), view: None, active_layer: None, references: Vec::new(), worked: 0.0 }
+        Self { name: "Untitled".into(), paper: Paper::default(), view: None, active_layer: None, references: Vec::new(), perspective: None, worked: 0.0 }
     }
 }
 
@@ -227,7 +230,7 @@ pub fn versions(dir: &Path) -> Vec<Version> {
 /// Work for the saving thread.
 pub enum Job {
     /// `painting` is false when only what the page remembers besides its pixels changed.
-    Save { dir: PathBuf, doc: Arc<Document>, painting: bool, page: Page, history: Option<Vec<Step>> },
+    Save { dir: PathBuf, doc: Arc<Document>, painting: bool, page: Box<Page>, history: Option<Vec<Step>> },
     Version { dir: PathBuf, doc: Arc<Document>, note: String },
     Frame { dir: PathBuf, doc: Arc<Document>, paper: Paper },
     /// Run something slow (an export) without holding up the canvas; its result is shown.

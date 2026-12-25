@@ -421,7 +421,7 @@ fn canvas(app: &mut App, ctx: &Context) {
         ui.horizontal(|ui| {
             let changed = n != [w, h];
             if ui.add_enabled(changed, egui::Button::new("Scale the painting")).clicked() {
-                app.engine.run("image.imageSize", json!({ "width": n[0], "height": n[1] }));
+                app.reshape("image.imageSize", json!({ "width": n[0], "height": n[1] }));
                 app.ui.fit_pending = true;
             }
             if ui.button("Crop or extend…").on_hover_text("Drag the canvas's edges in or out").clicked() {
@@ -434,7 +434,7 @@ fn canvas(app: &mut App, ctx: &Context) {
                 if ui.small_button(name).clicked() {
                     let (dx, dy) = (w / 4 * u32::from(x > 0), h / 4 * u32::from(y > 0));
                     let at = [if x == 1 { -(dx as i64) } else { 0 }, if y == 1 { -(dy as i64) } else { 0 }];
-                    if app.engine.run("image.crop", json!({ "x": at[0], "y": at[1], "width": w + dx, "height": h + dy })).is_some() {
+                    if app.reshape("image.crop", json!({ "x": at[0], "y": at[1], "width": w + dx, "height": h + dy })) {
                         app.view.center = [app.view.center[0] - at[0] as f64, app.view.center[1] - at[1] as f64];
                         app.ui.canvas_size = app.engine.size();
                     }
@@ -450,7 +450,7 @@ fn canvas(app: &mut App, ctx: &Context) {
                 ("Flip", "image.imageRotation.flipCanvasVertical"),
             ] {
                 if ui.button(name).clicked() {
-                    app.engine.run(cmd, json!({}));
+                    app.reshape(cmd, json!({}));
                     app.ui.fit_pending = true;
                     app.ui.canvas_size = app.engine.size();
                 }
