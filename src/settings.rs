@@ -97,6 +97,8 @@ pub struct Settings {
     pub shape: ShapeKind,
     pub shape_filled: bool,
     pub ui_scale: f32,
+    /// 0..1: how solid the window is in see-through mode.
+    pub see_through: f32,
 }
 
 impl Default for Settings {
@@ -150,6 +152,7 @@ impl Default for Settings {
             shape: ShapeKind::Rectangle,
             shape_filled: false,
             ui_scale: 1.0,
+            see_through: 0.4,
         }
     }
 }

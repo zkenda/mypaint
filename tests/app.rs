@@ -341,6 +341,28 @@ fn the_interface_hides_without_moving_the_painting() {
 }
 
 #[test]
+fn see_through_mode_switches_between_the_painting_and_the_program_behind() {
+    use mypaint::glass::Reach;
+    let mut d = Driver::new("glass");
+    d.app.pick_brush("digital/opaque");
+    assert_eq!((d.app.glass.reach(), d.app.set.see_through), (None, 0.4));
+    d.key(Key::O, Modifiers::NONE);
+    assert_eq!(d.app.glass.reach(), Some(Reach::Painting));
+    d.stroke([100.0, 300.0], [700.0, 300.0], |_| pressing(1.0));
+    assert!(d.color(400, 300)[3] > 0.9, "the canvas can be painted on");
+    d.key(Key::O, Modifiers::SHIFT);
+    assert_eq!(d.app.glass.reach(), Some(Reach::Behind));
+    d.key(Key::O, Modifiers::SHIFT);
+    assert_eq!(d.app.glass.reach(), Some(Reach::Painting));
+    d.key(Key::O, Modifiers::NONE);
+    assert_eq!(d.app.glass.reach(), None);
+    d.key(Key::O, Modifiers::SHIFT);
+    assert_eq!(d.app.glass.reach(), Some(Reach::Behind), "straight to the program behind");
+    d.key(Key::O, Modifiers::NONE);
+    assert_eq!(d.app.glass.reach(), None, "one key always gives the normal window back");
+}
+
+#[test]
 fn the_canvas_always_shows_the_painting() {
     use serde_json::json;
     let mut d = Driver::new("canvas");

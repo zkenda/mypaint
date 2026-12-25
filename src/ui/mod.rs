@@ -21,6 +21,7 @@ mod brush_panel;
 mod color;
 mod layers;
 pub mod radial;
+mod see_through;
 pub mod theme;
 pub mod widgets;
 mod windows;
@@ -46,6 +47,8 @@ pub struct UiState {
     pub outline: Option<Outline>,
     pub grain: Option<(paper::Texture, TextureHandle)>,
     pub show_size_until: f64,
+    /// Where the bar of see-through mode opened as a window of its own.
+    pub glass_bar: Option<egui::Pos2>,
 
     // Color
     pub hue: f32,
@@ -131,6 +134,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     if app.ui.show_board {
         board::show(app, &ctx);
     }
+    see_through::show(app, &ctx);
     windows::sketchbook(app, &ctx);
     radial::show(app, &ctx);
     brush_size_ring(app, &ctx);
@@ -195,6 +199,10 @@ fn top(app: &mut App, ui: &mut Ui) {
                 for a in [Action::Fit, Action::ActualSize, Action::Flip, Action::ResetRotation, Action::HideUi, Action::Focus, Action::Reference, Action::Palette, Action::PerspectiveGrid, Action::PerspectiveRuler, Action::PerspectiveSetup] {
                     entry(app, ui, a);
                 }
+                ui.separator();
+                for a in [Action::SeeThrough, Action::Behind] {
+                    entry(app, ui, a);
+                }
             });
             ui.separator();
             entry(app, ui, Action::Settings);
@@ -216,6 +224,7 @@ fn top(app: &mut App, ui: &mut Ui) {
                 app.ui.settings = !app.ui.settings;
             }
             act(app, ui, Action::Focus, false);
+            act(app, ui, Action::SeeThrough, app.glass.reach().is_some());
             if icon_button(ui, "sliders-horizontal", 32.0, app.ui.canvas_settings, "Canvas and paper").clicked() {
                 app.ui.canvas_settings = !app.ui.canvas_settings;
                 app.ui.canvas_size = app.engine.size();
@@ -403,7 +412,8 @@ fn options(app: &mut App, ctx: &Context) {
     if !has {
         return;
     }
-    let at = pos2(app.canvas_area.center().x, app.canvas_area.top() + 10.0);
+    let below = if app.glass.reach().is_some() { see_through::ROOM } else { 0.0 };
+    let at = pos2(app.canvas_area.center().x, app.canvas_area.top() + 10.0 + below);
     Area::new(Id::unique("tool options")).order(Order::Middle).fixed_pos(at).pivot(Align2::CENTER_TOP).show(ctx, |ui| {
         Frame::new().fill(theme::PANEL).corner_radius(9).inner_margin(Margin::symmetric(10, 6)).shadow(ui.visuals().popup_shadow).show(ui, |ui| {
             ui.horizontal(|ui| {

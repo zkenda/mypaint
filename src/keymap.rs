@@ -68,6 +68,8 @@ actions! {
         ResetRotation "Straighten the view" "Shift+R";
         HideUi "Hide the interface" "Tab";
         Focus "Fullscreen, only the canvas" "F";
+        SeeThrough "See-through, over other programs" "O";
+        Behind "Reach the program behind" "Shift+O";
         Reference "Reference board" "Shift+F";
         Symmetry "Symmetry on / off" "Y";
     }
@@ -146,6 +148,7 @@ impl Action {
             Self::NewLayer => "plus",
             Self::HideUi => "eye-off",
             Self::Focus => "maximize",
+            Self::SeeThrough => "blend",
             Self::Fit => "minimize",
             Self::Symmetry => "between-vertical-end",
             Self::PerspectiveGrid => "perspective-grid",
@@ -258,7 +261,8 @@ impl Keymap {
     pub fn get(&self, a: Action) -> Option<Binding> {
         match self.changed.get(&a) {
             Some(b) => *b,
-            None => a.default_key().and_then(|k| Binding::try_from(k.to_owned()).ok()),
+            // The user may have given the key away before this action or its default existed.
+            None => a.default_key().and_then(|k| Binding::try_from(k.to_owned()).ok()).filter(|b| !self.changed.values().any(|c| c.as_ref() == Some(b))),
         }
     }
 
@@ -330,6 +334,12 @@ mod tests {
         assert_eq!(k.pressed(Key::Z, Modifiers::COMMAND | Modifiers::SHIFT), Some(Action::Brush));
         assert_eq!((k.get(Action::Redo), k.pressed(Key::B, Modifiers::NONE)), (None, None));
         assert_eq!(k.pressed(Key::Z, Modifiers::COMMAND), Some(Action::Undo));
+    }
+
+    #[test]
+    fn a_new_default_does_not_take_a_key_the_user_gave_away() {
+        let k: Keymap = serde_json::from_str(r#"{"changed": {"NewLayer": "O"}}"#).unwrap();
+        assert_eq!((k.pressed(Key::O, Modifiers::NONE), k.get(Action::SeeThrough)), (Some(Action::NewLayer), None));
     }
 
     #[test]

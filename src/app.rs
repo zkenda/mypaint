@@ -13,6 +13,7 @@ use crate::brushes::{Brush, Category, Library};
 use crate::canvas::{Crop, Drag, Transform};
 use crate::display::Display;
 use crate::engine::{Engine, blank};
+use crate::glass::{Glass, Reach};
 use crate::keymap::{Action, PenButton};
 use crate::perspective::{Affine, Perspective, Rail};
 use crate::settings::{Settings, Slot, bytes, floats};
@@ -143,6 +144,7 @@ pub struct App {
     pub data: PathBuf,
     pub feed: Feed,
     tablet: Option<craft_tablet::egui::Tablet>,
+    pub glass: Glass,
 
     pub view: View,
     pub zoom_goal: Option<(f32, Pos2)>,
@@ -285,6 +287,7 @@ impl App {
         let tablet = tablet::start(cc, &feed, start.set.pen.wintab);
         let mut app = Self::with(&cc.egui_ctx, start, feed);
         app.tablet = Some(tablet);
+        app.glass = Glass::new(cc.winit_window().cloned());
         app
     }
 
@@ -313,6 +316,7 @@ impl App {
             data: s.data,
             feed,
             tablet: None,
+            glass: Glass::default(),
             zoom_goal: None,
             canvas_area: ScreenRect::NOTHING,
             tool: Tool::Brush,
@@ -793,7 +797,7 @@ impl App {
         // Everything that edits the painting first settles a transform in progress.
         let settles = !matches!(
             a,
-            Action::Fit | Action::ActualSize | Action::ZoomIn | Action::ZoomOut | Action::Flip | Action::ResetRotation | Action::HideUi | Action::Focus | Action::Reference | Action::PerspectiveGrid | Action::PerspectiveRuler | Action::Undo
+            Action::Fit | Action::ActualSize | Action::ZoomIn | Action::ZoomOut | Action::Flip | Action::ResetRotation | Action::HideUi | Action::Focus | Action::SeeThrough | Action::Behind | Action::Reference | Action::PerspectiveGrid | Action::PerspectiveRuler | Action::Undo
         );
         if self.transform.is_some() && a == Action::Undo {
             self.cancel();
@@ -837,8 +841,10 @@ impl App {
             Action::Focus => {
                 self.ui.focus = !self.ui.focus;
                 self.ui.hidden = self.ui.focus;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.ui.focus));
+                self.fill_screen(ctx);
             }
+            Action::SeeThrough => self.see_through(ctx, if self.glass.reach().is_none() { Some(Reach::Painting) } else { None }),
+            Action::Behind => self.see_through(ctx, Some(if self.glass.reach() == Some(Reach::Behind) { Reach::Painting } else { Reach::Behind })),
             Action::Reference => self.ui.show_board = !self.ui.show_board,
             Action::Symmetry => {
                 self.mirror_on = !self.mirror_on;
@@ -912,6 +918,39 @@ impl App {
             Action::Settings => self.ui.settings = !self.ui.settings,
             _ => {}
         }
+    }
+
+    /// Fullscreen, unless the window is see-through: a Mac gives a fullscreen window a desktop of its
+    /// own, with nothing behind it. Only the canvas is shown all the same.
+    fn fill_screen(&self, ctx: &Context) {
+        let on = self.ui.focus && self.glass.reach().is_none();
+        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Fullscreen(on));
+    }
+
+    /// Fade the window over the other programs with the pointer on the painting or on the program
+    /// behind, or (`None`) make it a normal window again.
+    pub fn see_through(&mut self, ctx: &Context, to: Option<Reach>) {
+        let was = self.glass.reach();
+        if let Err(e) = self.glass.set(to) {
+            self.say(e);
+            return;
+        }
+        if self.ui.focus && was.is_some() != to.is_some() {
+            self.fill_screen(ctx);
+        }
+        if to == Some(Reach::Behind) {
+            self.pointer = None;
+        } else if was == Some(Reach::Behind) {
+            // The bar or the other program had the keyboard.
+            ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
+        }
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
+
+    /// A file dialog, not hidden under a window that stays on top.
+    pub fn dialog(&mut self) -> rfd::FileDialog {
+        self.glass.step_down();
+        rfd::FileDialog::new()
     }
 
     /// After a step through the history from the painting `was`.
@@ -1177,7 +1216,7 @@ impl App {
     }
 
     fn open_dialog(&mut self, ctx: &Context) {
-        let f = rfd::FileDialog::new()
+        let f = self.dialog()
             .add_filter("Paintings and pictures", &["pcraft", "psd", "psb", "kra", "ora", "xcf", "png", "jpg", "jpeg", "tif", "tiff", "webp", "bmp"])
             .add_filter("Brushes", &[crate::brushes::EXTENSION, "abr"])
             .pick_file();
@@ -1187,7 +1226,7 @@ impl App {
     }
 
     fn save_as_dialog(&mut self) {
-        let f = rfd::FileDialog::new()
+        let f = self.dialog()
             .add_filter("PhotoCraft painting (all layers)", &["pcraft"])
             .add_filter("Photoshop", &["psd"])
             .add_filter("OpenRaster", &["ora"])
@@ -1203,7 +1242,7 @@ impl App {
     pub fn export_dialog(&mut self) {
         let o = self.ui.export.clone();
         let ext = o.format.extension();
-        let f = rfd::FileDialog::new().add_filter(o.format.label(), &[ext]).set_file_name(format!("{}.{ext}", self.page.name)).save_file();
+        let f = self.dialog().add_filter(o.format.label(), &[ext]).set_file_name(format!("{}.{ext}", self.page.name)).save_file();
         if let Some(mut f) = f {
             if f.extension().is_none() {
                 f.set_extension(ext);
@@ -1219,7 +1258,7 @@ impl App {
     }
 
     pub fn export_timelapse(&mut self, seconds: u32) {
-        let f = rfd::FileDialog::new().add_filter("Video", &["avi"]).set_file_name(format!("{} timelapse.avi", self.page.name)).save_file();
+        let f = self.dialog().add_filter("Video", &["avi"]).set_file_name(format!("{} timelapse.avi", self.page.name)).save_file();
         if let Some(f) = f {
             let src = self.book.dir_of(&self.page_id).join(storage::REPLAY);
             self.say("Making the timelapse…");
@@ -1438,6 +1477,7 @@ impl App {
             }
             ctx.request_repaint();
         }
+        self.glass.hold(self.set.see_through);
         self.housekeeping(&ctx);
     }
 

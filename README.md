@@ -60,6 +60,7 @@ Give it a file to open that instead: `cargo run --release -- picture.psd`.
 | Mirror the view | `H` |
 | Perspective ruler, grid | `V`, `Shift+V` |
 | Set up the perspective | `Alt+V` |
+| See-through, reach the program behind | `O`, `Shift+O` |
 | Mixing palette | `K` |
 | Physical paint | `P` |
 | Favorite brushes | `1` to `9` |
@@ -81,6 +82,22 @@ vanishing points: start in roughly the right direction and the line runs true. T
 and walls. Each has its own switch. To fit them to a drawing, lay the two lines of each color over edges
 that run the same way in it; the vanishing points may be far off the page. Every page remembers its own,
 and neither is in the exported picture.
+
+## Paint over another program
+
+The overlapping circles at the top right (or **Menu › View**, or `O`) fade the whole window to 40% and
+keep it on top, so you can paint over a 3D model, a video or a photo in another program. A small bar
+says who gets the pen and the mouse:
+
+- **Paint:** MyPaint, as always.
+- **Program behind:** everything goes through the window to what is under it. Turn the model, then
+  click **Paint** on the bar, which stays solid and can be dragged out of the way.
+
+The bar also sets the opacity, and its cross gives the normal window back.
+
+- **macOS:** the other program must not be in full screen, which is a desktop of its own.
+- **Linux:** this needs X11 and a desktop that draws see-through windows. Wayland does not let a
+  program stay on top of others; `WAYLAND_DISPLAY= ./mypaint` starts MyPaint through XWayland instead.
 
 ## Tablets
 

@@ -3757,6 +3757,8 @@ dependencies = [
  "env_logger",
  "image",
  "log",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
  "photocraft-color",
  "photocraft-compose",
  "photocraft-doc",
@@ -3771,6 +3773,9 @@ dependencies = [
  "rfd",
  "serde",
  "serde_json",
+ "windows-sys 0.61.2",
+ "winit",
+ "x11rb",
 ]
 
 [[package]]

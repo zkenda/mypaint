@@ -82,7 +82,7 @@ pub fn header(app: &mut App, ui: &mut Ui) {
             app.ui.editor = true;
         }
         if ui.button("Import brushes…").on_hover_text("MyPaint .mpbrush, Photoshop .abr, or a picture to use as a tip").clicked()
-            && let Some(f) = rfd::FileDialog::new().add_filter("Brushes and pictures", &[EXTENSION, "abr", "png", "jpg", "jpeg", "webp"]).pick_file()
+            && let Some(f) = app.dialog().add_filter("Brushes and pictures", &[EXTENSION, "abr", "png", "jpg", "jpeg", "webp"]).pick_file()
         {
             app.import_brushes(&f);
         }
@@ -110,7 +110,7 @@ pub fn header(app: &mut App, ui: &mut Ui) {
 }
 
 fn export(app: &mut App, name: &str, ids: &[String]) {
-    if let Some(f) = rfd::FileDialog::new().add_filter("Brushes", &[EXTENSION]).set_file_name(format!("{name}.{EXTENSION}")).save_file() {
+    if let Some(f) = app.dialog().add_filter("Brushes", &[EXTENSION]).set_file_name(format!("{name}.{EXTENSION}")).save_file() {
         match app.lib.export(ids, &f) {
             Ok(()) => app.say("Brushes exported"),
             Err(e) => app.say(e),
@@ -554,7 +554,7 @@ fn tips(app: &mut App, ui: &mut Ui, tip: &mut TipShape) {
             *tip = g.map_or(TipShape::Round, |g| TipShape::Sampled(g.clone()));
         }
         if ui.button("From a picture…").on_hover_text("Dark parts of the picture become the tip").clicked()
-            && let Some(f) = rfd::FileDialog::new().add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"]).pick_file()
+            && let Some(f) = app.dialog().add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"]).pick_file()
         {
             match image::open(&f) {
                 Ok(i) => *tip = TipShape::Sampled(crate::tips::from_image(&i)),

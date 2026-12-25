@@ -11,6 +11,7 @@
 //! - [`brushes`], [`brush_set`], [`tips`]: the brush library
 //! - [`storage`], [`replay`], [`export`], [`paper`]: pages on disk and what leaves them
 //! - [`tablet`], [`keymap`], [`settings`]: the user's hand and habits
+//! - [`glass`]: the window see-through, over another program
 //! - [`ui`], [`pad`]: the interface and the mixing palette
 
 pub mod app;
@@ -21,6 +22,7 @@ pub mod display;
 pub mod engine;
 pub mod export;
 pub mod flat;
+pub mod glass;
 pub mod keymap;
 pub mod mix;
 pub mod pad;

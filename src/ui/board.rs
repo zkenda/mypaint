@@ -129,7 +129,7 @@ pub fn show(app: &mut App, ctx: &Context) {
     if places != app.page.references {
         app.page.references = places;
     }
-    if add && let Some(files) = rfd::FileDialog::new().add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"]).pick_files() {
+    if add && let Some(files) = app.dialog().add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"]).pick_files() {
         for f in files {
             match std::fs::read(&f) {
                 Ok(b) => app.add_reference(&b),
