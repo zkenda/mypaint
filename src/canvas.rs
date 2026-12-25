@@ -105,9 +105,9 @@ impl Transform {
                     let k = if k[0].abs() > k[1].abs() { k[0] } else { k[1] };
                     new = [old[0] * k, old[1] * k];
                 }
-                for i in 0..2 {
-                    if new[i].abs() < 1.0 {
-                        new[i] = 1.0f64.copysign(new[i]);
+                for n in &mut new {
+                    if n.abs() < 1.0 {
+                        *n = 1.0f64.copysign(*n);
                     }
                 }
                 p.scale = [new[0] / size[0], new[1] / size[1]];
@@ -1028,7 +1028,7 @@ impl App {
                 } else {
                     ring(r.max(1.5));
                 }
-                if r < 5.0 || r > 260.0 {
+                if !(5.0..=260.0).contains(&r) {
                     // Too small to find or too large to aim with: mark the middle.
                     for (d, c) in [(1.0, Color32::from_black_alpha(140)), (0.0, Color32::from_white_alpha(230))] {
                         let o = vec2(d, d) * 0.7;
@@ -1089,9 +1089,10 @@ fn coverage(p: &[[f64; 2]], area: Rect) -> Vec<f32> {
             xs.sort_by(f64::total_cmp);
             for span in xs.chunks_exact(2) {
                 let (a, b) = (span[0].clamp(0.0, w as f64), span[1].clamp(0.0, w as f64));
-                for x in a as usize..(b.ceil() as usize).min(w) {
+                let first = a as usize;
+                for (x, v) in row.iter_mut().enumerate().take((b.ceil() as usize).min(w)).skip(first) {
                     let part = (b.min(x as f64 + 1.0) - a.max(x as f64)).max(0.0);
-                    row[x] += part as f32 / ROWS as f32;
+                    *v += part as f32 / ROWS as f32;
                 }
             }
         }
