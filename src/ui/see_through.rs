@@ -3,7 +3,7 @@
 //! While the pointer goes to the program behind, nothing in the app's own window can be clicked. The
 //! bar is a small window of its own then, solid and always in reach.
 
-use egui::{Align, Align2, Area, CentralPanel, Context, Event, Frame, Id, Layout, Margin, Order, Sense, Stroke, Ui, Vec2, ViewportBuilder, ViewportCommand, ViewportId, pos2, vec2};
+use egui::{Align, Align2, Area, CentralPanel, Context, Event, Frame, Id, Layout, Margin, Order, Sense, Stroke, Ui, Vec2, ViewportBuilder, ViewportCommand, ViewportId, WindowLevel, pos2, vec2};
 
 use super::widgets::{self, Scale, bar, icon_button, percent};
 use super::{theme, tip};
@@ -44,6 +44,11 @@ pub fn show(app: &mut App, ctx: &Context) {
                 .with_inner_size(SIZE)
                 .with_position(place);
             ctx.show_viewport_immediate(ViewportId::from_hash_of("see-through"), window, |ui, _| {
+                // Linux window managers miss this while a new window is still hidden, and the first
+                // click on another program would bury the bar.
+                if ui.ctx().cumulative_pass_nr() < 4 {
+                    ui.ctx().send_viewport_cmd(ViewportCommand::WindowLevel(WindowLevel::AlwaysOnTop));
+                }
                 CentralPanel::default().frame(frame.stroke(Stroke::new(1.0, theme::HOVER))).show(ui, |ui| {
                     if ui.interact(ui.max_rect(), Id::unique("see-through drag"), Sense::drag()).drag_started() {
                         ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
