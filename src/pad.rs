@@ -1,7 +1,7 @@
 //! The mixing palette: a little board where paint is dabbed, stirred and picked up again.
 //!
-//! It is a small painting of its own with the same strokes as the canvas, so a colour mixed here
-//! is the colour the wet brushes make there.
+//! It is a small painting of its own with the same strokes as the canvas, so a color mixed here
+//! is the color the wet brushes make there.
 
 use std::path::Path;
 
@@ -16,16 +16,16 @@ use crate::stroke::{How, Stroke, Use};
 use crate::view::{Projection, View};
 
 pub const SIZE: [u32; 2] = [480, 320];
-/// The board's own colour: a neutral grey, so mixes are judged fairly.
+/// The board's own color: a neutral grey, so mixes are judged fairly.
 pub const BOARD: Color32 = Color32::from_rgb(214, 212, 208);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
-    /// Put down the current colour.
+    /// Put down the current color.
     Dab,
     /// Stir what is there.
     Mix,
-    /// Take a colour.
+    /// Take a color.
     Pick,
     /// Try the current brush.
     Try,

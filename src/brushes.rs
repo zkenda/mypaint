@@ -68,11 +68,11 @@ impl Category {
 /// How a brush handles wet paint.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Wet {
-    /// How much of its own colour the brush keeps laying down (0 = only moves what is there).
+    /// How much of its own color the brush keeps laying down (0 = only moves what is there).
     pub load: f32,
     /// How readily the brush takes up the paint it passes over.
     pub pickup: f32,
-    /// Drag the pixels under the brush instead of mixing them to one colour.
+    /// Drag the pixels under the brush instead of mixing them to one color.
     pub smear: bool,
 }
 
@@ -244,7 +244,7 @@ impl Library {
         b.name = name;
         b.category = Category::Custom;
         b.custom = true;
-        // The stroke's colour comes from the palette, never from the brush.
+        // The stroke's color comes from the palette, never from the brush.
         b.settings.color = [0.0, 0.0, 0.0, 1.0];
         let id = b.id.clone();
         self.originals.push(b);
@@ -359,7 +359,7 @@ pub fn preview(b: &Brush, w: u32, h: u32) -> egui::ColorImage {
     let area = Rect::new(0, 0, w as i32, h as i32);
     match b.wet {
         Some(wet) => {
-            // Something to mix: two bands of colour the brush is dragged across.
+            // Something to mix: two bands of color the brush is dragged across.
             let band = |s: &mut Surface, x0: f64, x1: f64, c: [f32; 4]| {
                 s.fill_rect(Rect::new((fw * x0) as i32, (fh * 0.14) as i32, (fw * x1) as i32, (fh * 0.86) as i32), &c);
             };

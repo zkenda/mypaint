@@ -336,7 +336,7 @@ pub fn editor(app: &mut App, ctx: &Context) {
             });
         });
         let tall = (ctx.content_rect().height() - 330.0).clamp(160.0, 420.0);
-        ScrollArea::vertical().max_height(tall).show(ui, |ui| settings(app, ui, &mut b));
+        ScrollArea::vertical().max_height(tall).min_scrolled_height(tall).show(ui, |ui| settings(app, ui, &mut b));
     });
     app.ui.editor &= open;
     if restore && let Some(o) = original {
@@ -410,7 +410,7 @@ fn settings(app: &mut App, ui: &mut Ui, b: &mut Brush) {
         }
         if let Some(w) = &mut b.wet {
             ui.horizontal(|ui| {
-                percent_bar(ui, half, "Own colour", &mut w.load).on_hover_text("How much of its own colour the brush keeps laying down. At nothing it only blends");
+                percent_bar(ui, half, "Own color", &mut w.load).on_hover_text("How much of its own color the brush keeps laying down. At nothing it only blends");
                 percent_bar(ui, half, "Wetness", &mut w.pickup).on_hover_text("How readily the brush takes up the paint it passes over");
             });
             widgets::switch(ui, &mut w.smear, "Drag the pixels, like a finger");
@@ -452,9 +452,9 @@ fn settings(app: &mut App, ui: &mut Ui, b: &mut Brush) {
             widgets::switch(ui, &mut s.texture.invert, "Invert");
         });
     });
-    group(ui, "Colour variation", s.color_dynamics.enabled, |ui| {
+    group(ui, "Color variation", s.color_dynamics.enabled, |ui| {
         let c = &mut s.color_dynamics;
-        widgets::switch(ui, &mut c.enabled, "Vary the colour");
+        widgets::switch(ui, &mut c.enabled, "Vary the color");
         ui.add_enabled_ui(c.enabled, |ui| {
             ui.horizontal(|ui| {
                 let third = (full - 12.0) / 3.0;

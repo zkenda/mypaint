@@ -155,7 +155,7 @@ impl B {
     fn mode(self, m: BlendMode) -> Self {
         self.set(|s| s.mode = m)
     }
-    /// Wet paint: `load` is how much of its own colour the brush keeps laying down, `pickup` how
+    /// Wet paint: `load` is how much of its own color the brush keeps laying down, `pickup` how
     /// readily it takes up what is already on the canvas.
     fn wet(mut self, load: f32, pickup: f32) -> Self {
         self.0.wet = Some(Wet { load, pickup, smear: false });

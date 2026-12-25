@@ -1,4 +1,4 @@
-//! Colours and sizes. Neutral greys, so the interface never tints how a colour is seen.
+//! Colors and sizes. Neutral greys, so the interface never tints how a color is seen.
 
 use egui::{Color32, Context, CornerRadius, FontFamily, FontId, Stroke, TextStyle, Vec2, Visuals};
 

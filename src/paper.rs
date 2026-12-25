@@ -1,4 +1,4 @@
-//! The paper under the painting: a colour and a surface texture.
+//! The paper under the painting: a color and a surface texture.
 //!
 //! The paper is not a layer. It shows through wherever the painting is clear, its grain lies over
 //! the paint, and it can be left out of an export to keep the transparency.
@@ -111,7 +111,7 @@ impl Default for Paper {
     }
 }
 
-/// Paper colours to pick from.
+/// Paper colors to pick from.
 pub const COLORS: [(&str, [u8; 3]); 8] = [
     ("White", [255, 255, 255]),
     ("Ivory", [250, 245, 232]),
@@ -128,7 +128,7 @@ impl Paper {
         Color32::from_rgb(self.color[0], self.color[1], self.color[2])
     }
 
-    /// `doc` with this paper as real layers: the colour below everything and the grain on top.
+    /// `doc` with this paper as real layers: the color below everything and the grain on top.
     pub fn under(&self, doc: &Document) -> Document {
         let mut d = doc.clone();
         let mut s = Surface::new(d.pixel_format());

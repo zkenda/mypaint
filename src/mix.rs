@@ -1,6 +1,6 @@
 //! Wet strokes: smudging, blending and paint that picks up what it is dragged through.
 //!
-//! PhotoCraft's own strokes lay colour over the canvas; these also read it. Every dab first takes
+//! PhotoCraft's own strokes lay color over the canvas; these also read it. Every dab first takes
 //! some of the paint under it into the brush and then puts down what the brush carries, mixed as
 //! pigment ([`crate::pigment`]) or as light. The dabs come from the same generator as every other
 //! stroke, so size, tilt, smoothing and texture behave alike.
@@ -22,7 +22,7 @@ use crate::pigment;
 /// What one pass of the brush (the stroke or one mirror image of it) carries.
 struct Pass {
     dabs: DabGenerator,
-    /// Straight colour and how much paint there is.
+    /// Straight color and how much paint there is.
     paint: Option<([f32; 3], f32)>,
     /// Smearing: the premultiplied pixels held by the brush, around its centre.
     held: Option<Vec<[f32; 4]>>,
@@ -143,7 +143,7 @@ impl Mixer {
             color = pigment::mix(color, under, t, self.pigment);
         }
         amount = next;
-        // ... and keep feeding the brush's own colour.
+        // ... and keep feeding the brush's own color.
         if self.wet.load > 0.0 {
             color = pigment::mix(color, own, per_dab(self.wet.load * 0.8), self.pigment);
         }
@@ -378,7 +378,7 @@ mod tests {
     }
 
     #[test]
-    fn a_loaded_brush_leaves_its_own_colour_and_takes_some_of_the_canvas() {
+    fn a_loaded_brush_leaves_its_own_color_and_takes_some_of_the_canvas() {
         let mut s = halves();
         let mut b = brush();
         b.color = [0.85, 0.1, 0.1, 1.0];

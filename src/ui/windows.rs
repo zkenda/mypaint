@@ -54,8 +54,8 @@ fn settings(app: &mut App, ctx: &Context) {
         ui.set_width(size.x);
         widgets::choices(ui, &mut app.ui.settings_tab, &[(Tab::Tablet, "Tablet"), (Tab::Shortcuts, "Shortcuts"), (Tab::Radial, "Radial menu"), (Tab::General, "General")]);
         ui.separator();
-        let tall = (ctx.content_rect().height() - 180.0).clamp(220.0, 460.0);
-        ScrollArea::vertical().max_height(tall).auto_shrink([false, true]).show(ui, |ui| match app.ui.settings_tab {
+        let tall = (ctx.content_rect().height() - 180.0).clamp(220.0, 520.0);
+        ScrollArea::vertical().max_height(tall).min_scrolled_height(tall).auto_shrink([false, true]).show(ui, |ui| match app.ui.settings_tab {
             Tab::Tablet => tablet(app, ui),
             Tab::Shortcuts => shortcuts(app, ui),
             Tab::Radial => radial_menu(app, ui),
@@ -70,7 +70,7 @@ fn settings(app: &mut App, ctx: &Context) {
 
 fn general(app: &mut App, ui: &mut Ui) {
     widgets::switch(ui, &mut app.set.left_handed, "Left-handed: mirror the whole interface");
-    widgets::switch(ui, &mut app.set.pigment, "Mix colours as paint, not as light");
+    widgets::switch(ui, &mut app.set.pigment, "Mix colors as paint, not as light");
     widgets::switch(ui, &mut app.set.physical, "Physical paint: every brush carries wet paint");
     widgets::switch(ui, &mut app.set.string, "Steady strokes pull the brush on a string");
     widgets::switch(ui, &mut app.set.record, "Record the painting for a timelapse");
@@ -339,8 +339,8 @@ fn radial_menu(app: &mut App, ui: &mut Ui) {
                         ui.selectable_value(&mut slot, Slot::Brush(b.id.clone()), &b.name);
                     }
                 }
-                ui.label(RichText::new("Colours").small().color(theme::DIM));
-                ui.selectable_value(&mut slot, Slot::Color(bytes(app.set.foreground)), "The current colour");
+                ui.label(RichText::new("Colors").small().color(theme::DIM));
+                ui.selectable_value(&mut slot, Slot::Color(bytes(app.set.foreground)), "The current color");
                 ui.label(RichText::new("Actions").small().color(theme::DIM));
                 for a in all().filter(|a| *a != Action::Radial) {
                     ui.selectable_value(&mut slot, Slot::Do(a), a.label());
@@ -481,7 +481,7 @@ fn export(app: &mut App, ctx: &Context) {
             widgets::hint(ui, "Layers, groups, masks, clipping and blend modes are kept.");
         }
         ui.horizontal(|ui| {
-            ui.label("Colours");
+            ui.label("Colors");
             widgets::choices(ui, &mut o.profile, &Profile::ALL);
         });
         ui.add_space(4.0);

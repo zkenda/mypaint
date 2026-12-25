@@ -1,9 +1,9 @@
-//! Pigment-style colour mixing: blue and yellow make green, red and white make pink.
+//! Pigment-style color mixing: blue and yellow make green, red and white make pink.
 //!
-//! A colour becomes a ten-band reflectance curve, the curves mix by Kubelka–Munk (absorption over
+//! A color becomes a ten-band reflectance curve, the curves mix by Kubelka–Munk (absorption over
 //! scattering adds up, as it does for real paint), and the mix comes back as RGB. The bands were
 //! fitted so that common paint mixes land where a painter expects them; whatever a curve cannot
-//! represent is carried along as a residual, so an unmixed colour always comes back unchanged.
+//! represent is carried along as a residual, so an unmixed color always comes back unchanged.
 
 const BANDS: usize = 10;
 /// The least reflectance a band can have: real pigment is never perfectly black.
@@ -40,7 +40,7 @@ fn from_linear(c: f32) -> f32 {
     c.clamp(0.0, 1.0).powf(1.0 / 2.2)
 }
 
-/// A colour prepared for mixing.
+/// A color prepared for mixing.
 #[derive(Clone, Copy, Debug)]
 pub struct Paint {
     /// Absorption over scattering, per band.
@@ -133,7 +133,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unmixed_colour_is_unchanged() {
+    fn an_unmixed_color_is_unchanged() {
         for c in [YELLOW, BLUE, RED, [0.0; 3], [1.0; 3], [0.5, 0.5, 0.5], [0.0, 1.0, 0.0]] {
             let back = Paint::new(c).rgb();
             for (a, b) in c.iter().zip(&back) {

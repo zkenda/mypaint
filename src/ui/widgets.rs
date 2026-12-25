@@ -154,7 +154,7 @@ pub fn switch(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
     r
 }
 
-/// A colour to click on.
+/// A color to click on.
 pub fn swatch(ui: &mut Ui, c: [u8; 3], size: Vec2, chosen: bool) -> Response {
     let (rect, r) = ui.allocate_exact_size(size, Sense::click());
     let [red, green, blue] = c;

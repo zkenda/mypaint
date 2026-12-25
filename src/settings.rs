@@ -70,7 +70,7 @@ pub struct Settings {
     pub stabilizer: f32,
     /// Pull the brush on a string instead of letting it catch up.
     pub string: bool,
-    /// Mix colours as paint does.
+    /// Mix colors as paint does.
     pub pigment: bool,
     /// Every brush carries wet paint.
     pub physical: bool,
@@ -163,7 +163,7 @@ pub fn floats(c: [u8; 3]) -> [f32; 3] {
 }
 
 impl Settings {
-    /// Remember a colour that was painted with.
+    /// Remember a color that was painted with.
     pub fn used_color(&mut self, c: [f32; 3]) {
         let c = bytes(c);
         if self.recent.first() == Some(&c) {

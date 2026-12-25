@@ -79,7 +79,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                 let grip = Rect::from_center_size(r.right_bottom(), Vec2::splat(18.0));
                 let g = ui.interact(grip.intersect(rect), id.with("grip"), Sense::drag());
                 if alt && (resp.clicked() || resp.dragged() || resp.is_pointer_button_down_on()) {
-                    // Any colour of a reference can be painted with.
+                    // Any color of a reference can be painted with.
                     if let Some(at) = at.filter(|a| r.contains(*a)) {
                         let q = (at - r.min) / r.size();
                         let x = ((q.x * pic.image.width() as f32) as u32).min(pic.image.width() - 1);
@@ -120,7 +120,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             } else {
                 let b = Rect::from_min_size(rect.right_top() + vec2(-32.0, 4.0), Vec2::splat(28.0));
                 let mut c = ui.new_child(egui::UiBuilder::new().max_rect(b));
-                add = widgets::icon_button(&mut c, "plus", 28.0, false, "Add pictures. Hold Alt to take a colour from one").clicked();
+                add = widgets::icon_button(&mut c, "plus", 28.0, false, "Add pictures. Hold Alt to take a color from one").clicked();
             }
         });
     app.ui.show_board = open;
