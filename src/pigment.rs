@@ -5,6 +5,8 @@
 //! fitted so that common paint mixes land where a painter expects them; whatever a curve cannot
 //! represent is carried along as a residual, so an unmixed color always comes back unchanged.
 
+use std::sync::LazyLock;
+
 const BANDS: usize = 10;
 /// The least reflectance a band can have: real pigment is never perfectly black.
 const FLOOR: f32 = 0.0436;
@@ -30,14 +32,37 @@ const DOWN: [[f32; BANDS]; 3] = [
     [0.35486, 0.34562, 0.29914, 0.17133, 0.00147, -0.10994, -0.07157, 0.00237, 0.00336, 0.00336],
 ];
 
+/// `f` over 0..=1 as a table: every pixel of a wet stroke needs these curves several times.
+struct Curve(Vec<f32>);
+
+impl Curve {
+    const N: usize = 2048;
+
+    fn of(f: impl Fn(f32) -> f32) -> Self {
+        Self((0..=Self::N + 1).map(|i| f((i as f32 / Self::N as f32).min(1.0))).collect())
+    }
+
+    #[inline]
+    fn at(&self, x: f32) -> f32 {
+        let x = x.clamp(0.0, 1.0) * Self::N as f32;
+        let i = x as usize;
+        let (a, b) = (self.0[i], self.0[i + 1]);
+        a + (b - a) * (x - i as f32)
+    }
+}
+
+static TO_LINEAR: LazyLock<Curve> = LazyLock::new(|| Curve::of(|c| c.powf(2.2)));
+/// Of the square root, since the curve itself is too steep near black for a table.
+static FROM_LINEAR_ROOT: LazyLock<Curve> = LazyLock::new(|| Curve::of(|c| c.powf(2.0 / 2.2)));
+
 #[inline]
 fn to_linear(c: f32) -> f32 {
-    c.clamp(0.0, 1.0).powf(2.2)
+    TO_LINEAR.at(c)
 }
 
 #[inline]
 fn from_linear(c: f32) -> f32 {
-    c.clamp(0.0, 1.0).powf(1.0 / 2.2)
+    FROM_LINEAR_ROOT.at(c.clamp(0.0, 1.0).sqrt())
 }
 
 /// A color prepared for mixing.
@@ -93,6 +118,30 @@ fn down(refl: &[f32; BANDS]) -> [f32; 3] {
         *o = row.iter().zip(refl).map(|(m, r)| m * r).sum();
     }
     out
+}
+
+/// One paint that many colors get stirred into, prepared once.
+pub struct Stir {
+    rgb: [f32; 3],
+    paint: Option<Paint>,
+}
+
+impl Stir {
+    pub fn new(rgb: [f32; 3], pigment: bool) -> Self {
+        Self { rgb, paint: pigment.then(|| Paint::new(rgb)) }
+    }
+
+    /// `a` with `t` of this paint in it.
+    #[inline]
+    pub fn stirred(&self, a: [f32; 3], t: f32) -> [f32; 3] {
+        let d = [self.rgb[0] - a[0], self.rgb[1] - a[1], self.rgb[2] - a[2]];
+        match &self.paint {
+            // Between nearly equal colors paint and light mix alike, and most pixels under a brush
+            // already have its color.
+            Some(p) if t < 0.98 && d.iter().any(|d| d.abs() > 0.02) => Paint::new(a).mix(p, t).rgb(),
+            _ => [a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t],
+        }
+    }
 }
 
 /// Mix `t` of `b` into `a`: as paint when `pigment`, otherwise as light (plain RGB).

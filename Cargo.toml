@@ -3,7 +3,7 @@ name = "mypaint"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
-license = "MIT OR Apache-2.0"
+publish = false
 description = "A no-fuss painting app: open it and paint."
 
 [dependencies]
@@ -42,9 +42,8 @@ debug = "line-tables-only"
 opt-level = 2
 debug = false
 
+# Whole-program optimization was measured (examples/latency.rs): no gain, and minutes more to build.
 [profile.release]
-lto = "thin"
-codegen-units = 4
 strip = "debuginfo"
 
 # PhotoCraft builds against its own pinned forks of these; use the same ones.

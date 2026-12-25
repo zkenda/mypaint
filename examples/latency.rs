@@ -1,15 +1,17 @@
 //! How long a pen movement takes to reach the canvas: stroke, composite and texture pixels.
 //! `cargo run --release --example latency`
 
+use std::sync::Arc;
 use std::time::Instant;
 
-use mypaint::display::premultiply;
 use mypaint::engine::{Engine, blank};
 use mypaint::stroke::{How, Stroke, Use};
+use photocraft_geom::Rect;
 use photocraft_paint::StrokePoint;
 
 fn main() {
     let brushes = mypaint::brush_set::builtin();
+    let only = std::env::args().nth(1);
     println!("4000 x 3000 canvas, 5 layers, 60 frames of 4 pen readings each");
     println!("{:<22}{:>8}{:>12}{:>12}{:>12}{:>14}", "brush", "size", "median ms", "95% ms", "worst ms", "stroke alone");
     for (id, size) in [
@@ -26,15 +28,22 @@ fn main() {
         ("mixing/smudge", 300.0),
         ("mixing/wet-blender", 300.0),
     ] {
+        if only.as_ref().is_some_and(|o| !id.contains(o.as_str())) {
+            continue;
+        }
         let mut b = brushes.iter().find(|b| b.id == id).expect("a built-in brush").clone();
         b.settings.resize_with_dual_brush(size);
         let mut e = Engine::new(blank(4000, 3000));
-        let own = brushes.iter().find(|b| b.id == "digital/gradient-soft").expect("a built-in brush").clone();
         for i in 0..5 {
             if i > 0 {
                 e.new_layer();
             }
-            paint(&mut e, &own, 700.0 + 400.0 * f64::from(i), [0.2 * i as f32, 0.5, 0.9 - 0.15 * i as f32], &mut Vec::new());
+            let mut d = (**e.doc()).clone();
+            let (id, x) = (e.active().expect("a layer"), 500 * i);
+            if let Some(s) = d.layer_mut(id).and_then(|l| l.surface_mut()) {
+                s.fill_rect(Rect::new(x, 0, x + 2000, 3000), &[0.2 * i as f32, 0.5, 0.9 - 0.15 * i as f32, 0.6]);
+            }
+            e.commit("Fill", &Arc::new(d), Rect::new(0, 0, 4000, 3000));
         }
         let mut times = Vec::new();
         paint(&mut e, &b, 1500.0, [0.8, 0.3, 0.1], &mut times);
@@ -54,16 +63,14 @@ fn paint(e: &mut Engine, b: &mypaint::brushes::Brush, y: f64, color: [f32; 3], t
         let t = i as f64 / 240.0;
         StrokePoint { time: i as f64 * 4.0, ..StrokePoint::new(400.0 + 3200.0 * t, y + 200.0 * (t * 9.0).sin(), 0.3 + 0.7 * (t * 3.14).sin() as f32) }
     };
-    let mut flat = mypaint::flat::Flat::new(e.doc(), e.active().expect("a layer"));
+    let mut flat = mypaint::flat::Flat::new(e.doc(), e.active().expect("a layer")).expect("the layer is in the painting");
     let (mut s, _) = Stroke::begin(e, b, how, p(0)).expect("the layer can be painted");
     for f in 0..60 {
         let pts: Vec<_> = (1..=4).map(|i| p(f * 4 + i)).collect();
         let t = Instant::now();
         let r = s.push(&pts).intersect(&e.doc().bounds());
         let drawn = t.elapsed().as_secs_f64() * 1000.0;
-        let few = flat.as_mut().and_then(|f| f.of(s.doc(), r));
-        let buf = photocraft_compose::render(few.as_ref().unwrap_or(s.doc()), r);
-        std::hint::black_box(premultiply(&buf.px));
+        std::hint::black_box(flat.render(s.doc(), r));
         times.push([t.elapsed().as_secs_f64() * 1000.0, drawn]);
     }
     s.commit(e);

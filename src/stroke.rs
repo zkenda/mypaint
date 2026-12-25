@@ -58,6 +58,11 @@ impl Stroke {
             catch_up_on_end: true,
             adjust_for_zoom: true,
         };
+        // Under a very large brush a small lag cannot be seen, but previewing the stretch it lags
+        // behind costs as much as the stroke itself.
+        if b.size > 220.0 && how.stabilizer < 0.4 {
+            b.smoothing.enabled = false;
+        }
         b.seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
         let wet = match how.using {
             Use::Erase => None,

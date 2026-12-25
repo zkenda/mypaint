@@ -32,7 +32,8 @@ struct Cell {
     tex: Option<TextureHandle>,
 }
 
-struct Level {
+/// A picture in tiles.
+pub(crate) struct Level {
     w: i32,
     h: i32,
     cols: i32,
@@ -40,7 +41,7 @@ struct Level {
 }
 
 impl Level {
-    fn new(w: i32, h: i32) -> Self {
+    pub(crate) fn new(w: i32, h: i32) -> Self {
         let (cols, rows) = ((w + TILE - 1) / TILE, (h + TILE - 1) / TILE);
         let bounds = Rect::new(0, 0, w, h);
         let cells = (0..cols * rows)
@@ -73,7 +74,7 @@ impl Level {
     }
 
     /// Store `px`, the new pixels of `r`, and note what the textures now lack.
-    fn write(&mut self, r: Rect, px: &[Color32]) {
+    pub(crate) fn write(&mut self, r: Rect, px: &[Color32]) {
         let w = r.width() as usize;
         for i in self.touching(r) {
             let tile = self.rect_of(i);
@@ -96,8 +97,26 @@ impl Level {
         }
     }
 
+    /// Pixels of row `y` from `x0` on, as many as `out` holds, transparent where nothing is stored.
+    pub(crate) fn read_row(&self, x0: i32, y: i32, out: &mut [Color32]) {
+        out.fill(Color32::TRANSPARENT);
+        let r = Rect::new(x0, y, x0 + out.len() as i32, y + 1).intersect(&self.bounds());
+        let mut x = r.x0;
+        while x < r.x1 {
+            let (tx, ty) = (x / TILE, y / TILE);
+            let end = ((tx + 1) * TILE).min(r.x1);
+            let cell = &self.cells[(ty * self.cols + tx) as usize];
+            if !cell.px.is_empty() {
+                let from = ((y - ty * TILE) * TILE + x - tx * TILE) as usize;
+                let n = (end - x) as usize;
+                out[(x - x0) as usize..][..n].copy_from_slice(&cell.px[from..from + n]);
+            }
+            x = end;
+        }
+    }
+
     /// The pixels of `r`, transparent where nothing is stored.
-    fn read(&self, r: Rect) -> Vec<Color32> {
+    pub(crate) fn read(&self, r: Rect) -> Vec<Color32> {
         let w = r.width() as usize;
         let mut out = vec![Color32::TRANSPARENT; w * r.height() as usize];
         for i in self.touching(r) {
@@ -172,8 +191,8 @@ impl Display {
         ((1.0 / zoom.max(1e-6)).log2().floor().max(0.0) as usize).min(self.levels.len() - 1)
     }
 
-    /// Bring level `l` up to date over `r`.
-    fn refresh(&mut self, doc: &Document, l: usize, r: Rect) {
+    /// Bring level `l` up to date over `r`, with `render` giving the painting's pixels.
+    fn refresh(&mut self, render: &mut dyn FnMut(Rect) -> Vec<Color32>, l: usize, r: Rect) {
         let todo: Vec<(usize, Rect)> =
             self.levels[l].touching(r).into_iter().map(|i| (i, self.levels[l].cells[i].stale)).filter(|(_, s)| !s.is_empty()).collect();
         if todo.is_empty() {
@@ -187,11 +206,10 @@ impl Display {
         let parts = if area(&whole) <= sum + sum / 2 { vec![whole] } else { todo.iter().map(|(_, s)| *s).collect() };
         for part in parts {
             let px = if l == 0 {
-                let buf = photocraft_compose::render(doc, part);
-                premultiply(&buf.px)
+                render(part)
             } else {
                 let k = Rect::new(part.x0 * 2, part.y0 * 2, part.x1 * 2, part.y1 * 2).intersect(&self.levels[l - 1].bounds());
-                self.refresh(doc, l - 1, k);
+                self.refresh(render, l - 1, k);
                 halve(&self.levels[l - 1].read(k), k, part)
             };
             self.levels[l].write(part, &px);
@@ -201,26 +219,12 @@ impl Display {
         }
     }
 
-    /// The document pixels that bringing `r` of level `l` up to date reads.
-    fn reads(&self, l: usize, r: Rect) -> Rect {
-        let stale = self.levels[l].touching(r).into_iter().map(|i| self.levels[l].cells[i].stale).fold(Rect::EMPTY, join);
-        if stale.is_empty() || l == 0 {
-            return stale;
-        }
-        self.reads(l - 1, Rect::new(stale.x0 * 2, stale.y0 * 2, stale.x1 * 2, stale.y1 * 2))
-    }
-
-    /// Bring what `proj` shows of `area` up to date at once: the pixels under a brush must not
-    /// lag. `doc_for` gives a painting that is right at least in the area it is asked for.
-    pub fn urgent(&mut self, proj: &Projection, clip: egui::Rect, area: Rect, doc_for: impl FnOnce(Rect) -> Document) {
+    /// Bring what `proj` shows of `area` up to date at once: the pixels under a brush must not lag.
+    pub fn urgent(&mut self, proj: &Projection, clip: egui::Rect, area: Rect, mut render: impl FnMut(Rect) -> Vec<Color32>) {
         let l = self.level_for(proj.view.zoom);
         let s = 1 << l;
         let r = Rect::new(area.x0.div_euclid(s), area.y0.div_euclid(s), (area.x1 + s - 1).div_euclid(s), (area.y1 + s - 1).div_euclid(s));
-        let r = r.intersect(&self.seen(proj, clip, l));
-        let need = self.reads(l, r);
-        if !need.is_empty() {
-            self.refresh(&doc_for(need), l, r);
-        }
+        self.refresh(&mut render, l, r.intersect(&self.seen(proj, clip, l)));
     }
 
     /// The pixels of level `l` that `clip` shows.
@@ -241,7 +245,7 @@ impl Display {
             for (i, c) in level.cells.iter().enumerate() {
                 let r = level.rect_of(i);
                 if !c.px.is_empty() && c.stale.is_empty() {
-                    fresh.refresh(doc, l, r);
+                    fresh.refresh(&mut |r| composite(doc, r), l, r);
                     if !level.read(r).iter().zip(&fresh.levels[l].read(r)).all(|(a, b)| close(a, b)) {
                         out.push((l, r));
                     }
@@ -280,7 +284,7 @@ impl Display {
                     continue;
                 }
                 let r = self.levels[l].rect_of(i);
-                self.refresh(doc, l, r);
+                self.refresh(&mut |r| composite(doc, r), l, r);
             }
         }
         for &i in &order {
@@ -331,6 +335,11 @@ pub fn quad(tex: egui::TextureId, corners: [(egui::Pos2, egui::Pos2); 4], tint: 
     mesh.vertices = corners.iter().map(|&(pos, uv)| Vertex { pos, uv, color: tint }).collect();
     mesh.indices = vec![0, 1, 2, 0, 2, 3];
     Shape::Mesh(Arc::new(mesh))
+}
+
+/// The pixels of `doc` in `r`.
+pub fn composite(doc: &Document, r: Rect) -> Vec<Color32> {
+    premultiply(&photocraft_compose::render(doc, r).px)
 }
 
 /// Straight float RGBA as premultiplied bytes.
@@ -388,14 +397,14 @@ mod tests {
         let mut v = Display::new([700, 530]);
         for l in 0..v.levels.len() {
             let all = v.levels[l].bounds();
-            v.refresh(&d, l, all);
+            v.refresh(&mut |r| composite(&d, r), l, all);
         }
         let hit = Rect::new(250, 250, 262, 262);
         paint_blue(&mut d, hit);
         v.invalidate(Some(hit));
         for l in (0..v.levels.len()).rev() {
             let all = v.levels[l].bounds();
-            v.refresh(&d, l, all);
+            v.refresh(&mut |r| composite(&d, r), l, all);
             assert!(v.levels[l].cells.iter().all(|c| c.stale.is_empty()));
             let k = 1 << l;
             let at = |x: i32, y: i32| v.levels[l].read(Rect::new(x, y, x + 1, y + 1))[0];
@@ -408,7 +417,7 @@ mod tests {
     fn neighbours_get_the_shared_edge() {
         let d = doc(600, 300);
         let mut v = Display::new([600, 300]);
-        v.refresh(&d, 0, Rect::new(0, 0, 600, 300));
+        v.refresh(&mut |r| composite(&d, r), 0, Rect::new(0, 0, 600, 300));
         for c in &mut v.levels[0].cells {
             c.upload = Rect::EMPTY;
         }

@@ -9,7 +9,7 @@ use photocraft_paint::StrokePoint;
 use serde_json::json;
 
 use crate::app::{App, Ev, Tool, What};
-use crate::display::{premultiply, quad};
+use crate::display::{composite, premultiply, quad};
 use crate::flat::Flat;
 use crate::paper;
 use crate::settings::{Mirror, ShapeKind, bytes};
@@ -821,7 +821,10 @@ impl App {
         let began = std::time::Instant::now();
         if matches!(self.drag, Drag::Stroke(_)) && !changed.is_empty() {
             let flat = &mut self.flat;
-            self.display.urgent(&proj, rect, changed, |area| flat.as_mut().and_then(|f| f.of(&doc, area)).unwrap_or_else(|| (*doc).clone()));
+            self.display.urgent(&proj, rect, changed, |r| match flat {
+                Some(f) => f.render(&doc, r),
+                None => composite(&doc, r),
+            });
         }
         // Nothing is waiting on this frame unless a pen is down, so take the time to finish more of it.
         let budget = if matches!(self.drag, Drag::None) { 32.0 } else { 10.0 };
