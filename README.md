@@ -9,7 +9,26 @@ The engine underneath (documents, layers, history, brushes, PSD files, pen input
 [PhotoCraft](https://github.com/storytold/photocraft)'s, used as a library. The interface, the wet
 paint, the brush set and everything about pages and saving are this project's own.
 
-## Run it
+## Get it
+
+Ready-to-run versions for Windows, macOS (Apple silicon) and Linux are on the repository's
+**Releases** page. Unpack one and open it; the notes there say what to do when Windows or macOS asks
+about an app it does not know.
+
+To make a new one, push a version tag. The rest happens on GitHub and takes about half an hour:
+
+```bash
+git tag v0.1.0
+```
+
+```bash
+git push origin v0.1.0
+```
+
+Drafting a release with a new `v…` tag on the website does the same. To build without releasing, run
+**Actions › Downloads** by hand and take the files from the bottom of the run's page.
+
+## Build it yourself
 
 You need [Rust](https://rustup.rs) 1.95 or newer.
 
@@ -17,7 +36,7 @@ You need [Rust](https://rustup.rs) 1.95 or newer.
 cargo run --release
 ```
 
-The first build compiles the whole engine and takes 10 to 20 minutes; later ones take seconds.
+The first build compiles the whole engine and takes 10 to 20 minutes; later ones are much shorter.
 Give it a file to open that instead: `cargo run --release -- picture.psd`.
 
 - **Windows:** the Visual Studio C++ build tools.
