@@ -72,7 +72,7 @@ impl Stroke {
             Use::Erase => "Eraser",
             Use::Blend => "Smudge",
         };
-        // A mask has no colours to mix, so wet brushes paint it like any other.
+        // A mask has no colors to mix, so wet brushes paint it like any other.
         if let Some(wet) = wet.filter(|_| !e.on_mask) {
             let symmetry = e.st().symmetry.clone();
             let mut s = WetStroke::begin(e.doc(), layer, symmetry, &b, wet, how.pigment, how.zoom)?;

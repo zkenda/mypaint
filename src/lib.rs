@@ -5,7 +5,7 @@
 //!
 //! - [`app`]: what is open, what each action does, saving
 //! - [`canvas`]: the pen on the canvas, tools and overlays
-//! - [`stroke`], [`mix`], [`pigment`]: strokes, wet paint, colour mixing
+//! - [`stroke`], [`mix`], [`pigment`]: strokes, wet paint, color mixing
 //! - [`display`], [`flat`], [`view`]: getting the painting on screen fast
 //! - [`brushes`], [`brush_set`], [`tips`]: the brush library
 //! - [`storage`], [`replay`], [`export`], [`paper`]: pages on disk and what leaves them

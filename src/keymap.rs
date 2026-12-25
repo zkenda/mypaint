@@ -32,14 +32,14 @@ actions! {
         Fill "Fill" "G";
         Select "Lasso selection" "L";
         SelectRect "Rectangle selection" "M";
-        SelectWand "Select by colour" "W";
+        SelectWand "Select by color" "W";
         Line "Straight line" "U";
         Shape "Shape" "Shift+U";
         Transform "Transform" "Ctrl+T";
         Crop "Crop / resize canvas" "C";
     }
     "While held" {
-        Pick "Pick a colour" "Alt";
+        Pick "Pick a color" "Alt";
         Pan "Move the canvas" "Space";
         Rotate "Turn the canvas" "R";
         ZoomDrag "Zoom by dragging" "Z";
@@ -54,8 +54,8 @@ actions! {
         PreviousBrush "Previous brush" "/";
         Physical "Physical paint on / off" "P";
     }
-    "Colour" {
-        SwapColors "Swap colours" "X";
+    "Color" {
+        SwapColors "Swap colors" "X";
         DefaultColors "Black and white" "D";
         Palette "Mixing palette" "K";
     }
@@ -326,7 +326,7 @@ mod tests {
     }
 
     #[test]
-    fn alt_alone_picks_colours() {
+    fn alt_alone_picks_colors() {
         let k = Keymap::default();
         assert_eq!(k.modifiers_only(Modifiers::ALT), Some(Action::Pick));
         assert_eq!(k.modifiers_only(Modifiers::ALT | Modifiers::SHIFT), None);

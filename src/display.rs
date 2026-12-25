@@ -231,6 +231,26 @@ impl Display {
         Rect::new(c((v[0] / k).floor()), c((v[1] / k).floor()), c((v[2] / k).ceil()), c((v[3] / k).ceil()))
     }
 
+    /// Tiles (level and pixels) that claim to be up to date but do not show `doc`: always none, or a
+    /// change was missed.
+    pub fn wrong(&self, doc: &Document) -> Vec<(usize, Rect)> {
+        let mut fresh = Self::new(self.size());
+        let close = |a: &Color32, b: &Color32| a.to_array().iter().zip(b.to_array()).all(|(a, b)| a.abs_diff(b) <= 4);
+        let mut out = Vec::new();
+        for (l, level) in self.levels.iter().enumerate() {
+            for (i, c) in level.cells.iter().enumerate() {
+                let r = level.rect_of(i);
+                if !c.px.is_empty() && c.stale.is_empty() {
+                    fresh.refresh(doc, l, r);
+                    if !level.read(r).iter().zip(&fresh.levels[l].read(r)).all(|(a, b)| close(a, b)) {
+                        out.push((l, r));
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Draw the visible part of `doc`. Tiles are brought up to date from the middle out; past
     /// `budget_ms` the rest waits (they keep showing what they had) and this returns `true` to ask
     /// for another frame.

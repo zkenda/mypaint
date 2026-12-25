@@ -154,7 +154,7 @@ impl Engine {
         find(&self.doc().layers, id).unwrap_or(false)
     }
 
-    /// The colour the painting shows at a document point; `None` outside it or where it is clear.
+    /// The color the painting shows at a document point; `None` outside it or where it is clear.
     pub fn pick(&self, p: [f64; 2]) -> Option<[f32; 3]> {
         let (x, y) = (p[0].floor() as i32, p[1].floor() as i32);
         if !self.doc().bounds().contains(x, y) {

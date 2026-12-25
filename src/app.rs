@@ -142,6 +142,8 @@ pub struct App {
 
     pub tool: Tool,
     held: Vec<Held>,
+    /// Actions asked for while a stroke was being drawn.
+    waiting: Vec<Action>,
     pub radial: Option<Radial>,
     /// The brushes of the brush, eraser and smudge tools, as set now.
     pub brushes: [Brush; 3],
@@ -247,12 +249,12 @@ pub fn import(path: &Path) -> Result<(Document, Option<String>), String> {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let r = photocraft_io::import(&name, &bytes).map_err(|e| e.to_string())?;
     let note = (!r.warnings.is_empty()).then(|| r.warnings.join("; "));
-    // Colours are mixed and shown as sRGB; a picture in another space is converted, not misread.
+    // Colors are mixed and shown as sRGB; a picture in another space is converted, not misread.
     let tagged = r.document.icc_profile.is_some();
     let mut s = photocraft_engine::Session::new();
     s.add_document(r.document, None);
     if tagged && let Err(e) = s.execute("edit.convertToProfile", json!({ "profile": "srgb" })) {
-        log::warn!("colour profile: {e}");
+        log::warn!("color profile: {e}");
     }
     let doc = s.active().map(|st| (**st.doc()).clone()).ok_or("nothing was opened")?;
     Ok((doc, note))
@@ -298,6 +300,7 @@ impl App {
             canvas_area: ScreenRect::NOTHING,
             tool: Tool::Brush,
             held: Vec::new(),
+            waiting: Vec::new(),
             radial: None,
             brushes,
             previous_brush: None,
@@ -476,7 +479,7 @@ impl App {
                 }
             }
         }
-        // Held modifiers (Alt for the colour picker) have no key event of their own.
+        // Held modifiers (Alt for the color picker) have no key event of their own.
         let wanted = if self.ui.typing || ctx.text_edit_focused() || self.ui.capture.is_some() { None } else { self.set.keys.modifiers_only(mods) };
         let current = self.held.iter().find(|h| h.by == By::Modifiers).map(|h| h.action);
         if wanted != current && !matches!(self.drag, Drag::Stroke(_)) {
@@ -716,8 +719,12 @@ impl App {
 
     /// Do `a` once.
     pub fn act(&mut self, ctx: &Context, a: Action) {
-        // An action in the middle of a stroke would pull the painting from under it.
+        // An action in the middle of a stroke would pull the painting from under it. It waits for
+        // the pen to lift instead of being lost: a quick hand reaches for the next key early.
         if matches!(self.drag, Drag::Stroke(_)) && !matches!(a, Action::SwapColors | Action::DefaultColors | Action::HideUi) {
+            if self.waiting.len() < 8 {
+                self.waiting.push(a);
+            }
             return;
         }
         if let Some(t) = Tool::of(a) {
@@ -1159,7 +1166,7 @@ impl App {
         }
     }
 
-    /// After a stroke: remember its colour and take a picture for the timelapse.
+    /// After a stroke: remember its color and take a picture for the timelapse.
     pub fn painted(&mut self) {
         self.changed_at = Instant::now();
         if self.tool != Tool::Eraser && self.tool != Tool::Smudge {
@@ -1286,6 +1293,12 @@ impl App {
         self.ease_zoom(&ctx);
         self.sync_display();
         crate::ui::show(self, ui);
+        if !matches!(self.drag, Drag::Stroke(_)) && !self.waiting.is_empty() {
+            for a in std::mem::take(&mut self.waiting) {
+                self.act(&ctx, a);
+            }
+            ctx.request_repaint();
+        }
         self.housekeeping(&ctx);
     }
 

@@ -823,7 +823,9 @@ impl App {
             let flat = &mut self.flat;
             self.display.urgent(&proj, rect, changed, |area| flat.as_mut().and_then(|f| f.of(&doc, area)).unwrap_or_else(|| (*doc).clone()));
         }
-        let late = self.display.paint(&painter, &doc, &proj, 14.0);
+        // Nothing is waiting on this frame unless a pen is down, so take the time to finish more of it.
+        let budget = if matches!(self.drag, Drag::None) { 32.0 } else { 10.0 };
+        let late = self.display.paint(&painter, &doc, &proj, budget);
         self.display.last_ms = began.elapsed().as_secs_f32() * 1000.0;
         // The stroke edits its document in place, which it can only do while nobody else holds it.
         drop(doc);
@@ -1037,7 +1039,7 @@ impl App {
             Tool::Pick => {
                 ctx.set_cursor_icon(CursorIcon::Crosshair);
                 if let Drag::Pick { before } = &self.drag {
-                    // The new colour over the old one, around the point it came from.
+                    // The new color over the old one, around the point it came from.
                     for (c, from) in [(self.set.foreground, std::f32::consts::PI), (*before, 0.0)] {
                         let [r, g, b] = bytes(c);
                         let arc: Vec<Pos2> = (0..=24).map(|i| at + egui::Vec2::angled(from + i as f32 / 24.0 * std::f32::consts::PI) * 34.0).collect();

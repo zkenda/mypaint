@@ -1,4 +1,4 @@
-//! The interface: a bar above, tools on one side, colour, brushes and layers on the other, the
+//! The interface: a bar above, tools on one side, color, brushes and layers on the other, the
 //! brush's settings below, and the canvas in the middle.
 
 use std::collections::HashMap;
@@ -46,7 +46,7 @@ pub struct UiState {
     pub grain: Option<(paper::Texture, TextureHandle)>,
     pub show_size_until: f64,
 
-    // Colour
+    // Color
     pub hue: f32,
     pub hue_of: Option<[f32; 3]>,
     pub hex: Option<String>,
@@ -291,7 +291,7 @@ fn gap(ui: &mut Ui) {
     ui.add_space(4.0);
 }
 
-/// The foreground colour over the background colour; a click swaps them.
+/// The foreground color over the background color; a click swaps them.
 fn colors(app: &mut App, ui: &mut Ui) {
     let (r, resp) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::click());
     let c = |c: [f32; 3]| {
@@ -494,7 +494,7 @@ pub fn window(app: &App, title: &'static str, size: Vec2) -> egui::Window<'stati
     egui::Window::new(title)
         .collapsible(false)
         .resizable(false)
-        .default_width(size.x)
-        .default_pos(beside(app.canvas_area, app.set.left_handed, size))
+        .default_size(size)
+        .default_pos(beside(app.canvas_area, app.set.left_handed, size + vec2(26.0, 0.0)))
         .frame(Frame::new().fill(theme::PANEL).corner_radius(10).inner_margin(12).stroke(Stroke::new(1.0, theme::HOVER)).shadow(egui::Shadow { offset: [0, 6], blur: 22, spread: 0, color: Color32::from_black_alpha(110) }))
 }

@@ -1,5 +1,6 @@
-//! The radial menu: brushes, colours and tools around the pen.
+//! The radial menu: brushes, colors and tools around the pen.
 
+use egui::epaint::Mesh;
 use egui::{Align2, Area, Color32, Context, FontId, Id, Order, Pos2, Rect, Shape, Stroke, Vec2, vec2};
 
 use super::theme;
@@ -29,6 +30,10 @@ pub fn show(app: &mut App, ctx: &Context) {
     // Near an edge of the window the menu moves inwards; directions still count from the pen.
     let area = ctx.content_rect().shrink(OUTER + 10.0);
     let c = if area.is_positive() { r.center.clamp(area.min, area.max) } else { r.center };
+    let brushes: Vec<String> = app.set.radial.iter().filter_map(|s| if let Slot::Brush(id) = s { Some(id.clone()) } else { None }).collect();
+    for id in brushes {
+        super::brush_panel::texture(app, ctx, &id);
+    }
     let labels: Vec<String> = app.set.radial.iter().map(|s| label(app, s)).collect();
     Area::new(Id::unique("radial")).order(Order::Tooltip).fixed_pos(c - Vec2::splat(OUTER)).interactable(false).show(ctx, |ui| {
         ui.allocate_space(Vec2::splat(OUTER * 2.0));
@@ -45,13 +50,26 @@ pub fn show(app: &mut App, ctx: &Context) {
                 _ if on => theme::ACCENT.gamma_multiply(0.95),
                 _ => theme::PANEL.gamma_multiply(0.96),
             };
-            // Wedges are not convex: draw them as a strip of quads.
+            // A wedge is not convex: fill it as a strip and smooth its edge with an outline.
             let out = if on { OUTER + 5.0 } else { OUTER };
-            for k in 0..10 {
-                let (t0, t1) = (a0 + (a1 - a0) * k as f32 / 10.0, a0 + (a1 - a0) * (k + 1) as f32 / 10.0);
-                let q = vec![c + Vec2::angled(t0) * INNER, c + Vec2::angled(t0) * out, c + Vec2::angled(t1) * out, c + Vec2::angled(t1) * INNER];
-                p.add(Shape::convex_polygon(q, fill, Stroke::new(0.6, fill)));
+            let mut mesh = Mesh::default();
+            let (mut inside, mut outside) = (Vec::new(), Vec::new());
+            const N: u32 = 14;
+            for k in 0..=N {
+                let dir = Vec2::angled(a0 + (a1 - a0) * k as f32 / N as f32);
+                inside.push(c + dir * INNER);
+                outside.push(c + dir * out);
+                mesh.colored_vertex(c + dir * INNER, fill);
+                mesh.colored_vertex(c + dir * out, fill);
+                if k < N {
+                    mesh.add_triangle(k * 2, k * 2 + 1, k * 2 + 2);
+                    mesh.add_triangle(k * 2 + 1, k * 2 + 3, k * 2 + 2);
+                }
             }
+            p.add(Shape::mesh(mesh));
+            inside.reverse();
+            outside.extend(inside);
+            p.add(Shape::closed_line(outside, Stroke::new(1.0, fill)));
             let at = c + Vec2::angled(mid) * ((INNER + OUTER) / 2.0 + 2.0);
             let tint = if on { Color32::WHITE } else { theme::TEXT };
             match s {

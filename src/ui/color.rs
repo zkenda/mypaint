@@ -1,4 +1,4 @@
-//! The colour wheel, recent colours, palettes and the mixing palette's window.
+//! The color wheel, recent colors, palettes and the mixing palette's window.
 
 use egui::epaint::{Mesh, Vertex, WHITE_UV};
 use egui::{Color32, Context, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2, pos2, vec2};
@@ -160,7 +160,7 @@ fn recent(app: &mut App, ui: &mut Ui) {
     let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::left_to_right(egui::Align::Center)));
     ui.spacing_mut().item_spacing.x = 3.0;
     if app.set.recent.is_empty() {
-        widgets::hint(&mut ui, "Colours you paint with appear here");
+        widgets::hint(&mut ui, "Colors you paint with appear here");
         return;
     }
     let mut pick = None;
@@ -185,7 +185,7 @@ fn palettes(app: &mut App, ui: &mut Ui) {
                 ui.selectable_value(&mut app.set.palette, i, &p.name);
             }
         });
-        if icon_button(ui, "plus", 24.0, false, "Add the current colour to this palette").clicked() {
+        if icon_button(ui, "plus", 24.0, false, "Add the current color to this palette").clicked() {
             let c = bytes(app.set.foreground);
             if app.set.palettes.is_empty() {
                 app.set.palettes.push(Swatches { name: "My palette".into(), colors: Vec::new() });
@@ -205,7 +205,7 @@ fn palettes(app: &mut App, ui: &mut Ui) {
                 app.set.palette = app.set.palettes.len() - 1;
                 ui.close();
             }
-            if ui.button("New from recent colours").clicked() {
+            if ui.button("New from recent colors").clicked() {
                 app.set.palettes.push(Swatches { name: format!("Palette {}", app.set.palettes.len() + 1), colors: app.set.recent.clone() });
                 app.set.palette = app.set.palettes.len() - 1;
                 ui.close();
@@ -245,7 +245,7 @@ fn palettes(app: &mut App, ui: &mut Ui) {
     }
 }
 
-/// The board for dabbing colours together and picking up the mix.
+/// The board for dabbing colors together and picking up the mix.
 pub fn pad_window(app: &mut App, ctx: &Context) {
     let mut open = true;
     let size = vec2(336.0, 300.0);
@@ -283,9 +283,9 @@ pub fn pad_window(app: &mut App, ctx: &Context) {
         }
         ui.horizontal(|ui| {
             widgets::bar(ui, 120.0, "Knife", &mut pad.size, 8.0..=160.0, widgets::Scale::Even, widgets::pixels);
-            widgets::switch(ui, &mut app.set.pigment, "Mix as paint").on_hover_text("Blue and yellow make green, as pigments do. Off, colours mix as light. This also sets how wet brushes mix on the canvas");
+            widgets::switch(ui, &mut app.set.pigment, "Mix as paint").on_hover_text("Blue and yellow make green, as pigments do. Off, colors mix as light. This also sets how wet brushes mix on the canvas");
         });
-        widgets::hint(ui, "Hold Alt to pick up a mixed colour.");
+        widgets::hint(ui, "Hold Alt to pick up a mixed color.");
         app.ui.pad = Some(pad);
     });
     app.ui.show_pad &= open;
@@ -339,7 +339,7 @@ mod tests {
     }
 
     #[test]
-    fn hex_colours() {
+    fn hex_colors() {
         assert_eq!(parse_hex("#ff8000"), Some([255, 128, 0]));
         assert_eq!(parse_hex("f80"), Some([255, 136, 0]));
         assert_eq!((parse_hex("ff80"), parse_hex("nothex")), (None, None));
