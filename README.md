@@ -15,7 +15,8 @@ Ready-to-run versions for Windows, macOS (Apple silicon) and Linux are on the re
 **Releases** page. Unpack one and open it; the notes there say what to do when Windows or macOS asks
 about an app it does not know.
 
-To make a new one, push a version tag. The rest happens on GitHub and takes about half an hour:
+To make a new one, push a version tag. The rest happens on GitHub and takes about an hour, most of it
+Windows:
 
 ```bash
 git tag v0.1.0
