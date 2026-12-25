@@ -36,7 +36,12 @@ impl Driver {
         d
     }
 
-    fn frame(&mut self, mut events: Vec<Event>) {
+    fn frame(&mut self, events: Vec<Event>) {
+        self.frame_with(events, |_| {});
+    }
+
+    /// A frame in which `also` reaches the app after its input was read.
+    fn frame_with(&mut self, mut events: Vec<Event>, also: impl FnOnce(&mut App)) {
         self.time += 1.0 / 60.0;
         events.insert(0, Event::ModifiersChanged(self.mods));
         let mut raw = RawInput {
@@ -47,6 +52,7 @@ impl Driver {
             ..Default::default()
         };
         self.app.take_input(&self.ctx.clone(), &mut raw);
+        also(&mut self.app);
         let app = &mut self.app;
         let mut out = self.ctx.run_ui(raw, |ui| app.frame(ui));
         // Nothing is drawn here, so nobody takes the textures.
@@ -244,6 +250,19 @@ fn the_pen_button_opens_the_radial_menu_and_letting_go_chooses() {
 }
 
 #[test]
+fn the_barrel_button_windows_reports_apart_acts_as_the_right_button() {
+    let mut d = Driver::new("barrel");
+    let p = d.at([400.0, 300.0]);
+    d.frame(vec![Event::PointerMoved(p)]);
+    d.frame_with(vec![Event::PointerMoved(p)], |a| a.barrel(true, false, None, 0.0));
+    assert!(d.app.radial.is_some());
+    d.frame(vec![Event::PointerMoved(p + vec2(0.0, 70.0))]);
+    d.frame_with(vec![Event::PointerMoved(p + vec2(0.0, 70.0))], |a| a.barrel(false, false, None, 0.0));
+    assert!(d.app.radial.is_none());
+    assert_eq!(d.app.brush().id, "oil/bristle-flat");
+}
+
+#[test]
 fn a_resting_palm_does_nothing_but_fingers_move_the_canvas() {
     let mut d = Driver::new("palm");
     d.app.pick_brush("digital/opaque");
@@ -393,5 +412,180 @@ fn a_zoomed_out_canvas_follows_a_large_transform() {
     d.check_transform_base();
     d.stroke([800.0, 550.0], [1960.0, 1300.0], |_| None);
     d.key(Key::Enter, Modifiers::NONE);
+    d.check_canvas();
+}
+
+#[test]
+fn everything_behind_a_menu_or_button_works() {
+    use mypaint::keymap::Action as A;
+    use mypaint::settings::Mirror;
+    use serde_json::json;
+    let mut d = Driver::new("menus");
+    d.app.pick_brush("digital/opaque");
+    d.stroke([100.0, 300.0], [700.0, 300.0], |_| pressing(1.0));
+    let ctx = d.ctx.clone();
+    let first = d.app.engine.active().unwrap();
+    d.app.act(&ctx, A::NewLayer);
+    let second = d.app.engine.active().unwrap();
+    d.stroke([400.0, 100.0], [400.0, 500.0], |_| pressing(1.0));
+    let mut run = |id: &str, p: serde_json::Value| {
+        assert!(d.app.engine.run(id, p).is_some(), "{id}: {:?}", d.app.engine.notices);
+        d.app.engine.doc().clone()
+    };
+    // The layer list: dragging, soloing, masks, groups, merging.
+    let doc = run("layer.moveTo", json!({ "layer": first.0, "target": second.0, "position": "above" }));
+    assert_eq!(doc.top_layer(), Some(first));
+    run("layer.showOnly", json!({ "layer": first.0 }));
+    run("layer.showOnly", json!({ "layer": first.0 }));
+    run("layer.layerMask.revealAll", json!({}));
+    assert!(!run("layer.layerMask.enabled", json!({ "enabled": false })).layers.iter().filter_map(|l| l.mask.as_ref()).any(|m| m.enabled));
+    run("layer.layerMask.enabled", json!({ "enabled": true }));
+    run("layer.layerMask.apply", json!({}));
+    run("select.rect", json!({ "x": 10, "y": 10, "width": 300, "height": 300 }));
+    run("layer.layerMask.revealSelection", json!({}));
+    run("layer.layerMask.delete", json!({}));
+    run("layer.new.groupFromLayers", json!({}));
+    let group = d.app.engine.active_layer().unwrap().clone();
+    assert!(group.is_group());
+    let mut run = |id: &str, p: serde_json::Value| {
+        assert!(d.app.engine.run(id, p).is_some(), "{id}: {:?}", d.app.engine.notices);
+        d.app.engine.doc().clone()
+    };
+    let inside = run("layer.moveTo", json!({ "layer": second.0, "target": group.id.0, "position": "into" }));
+    assert_eq!(inside.layers.len(), 1, "both layers are in the group now");
+    run("layer.select", json!({ "layer": group.id.0 }));
+    run("layer.ungroupLayers", json!({}));
+    run("layer.stampVisible", json!({}));
+    run("layer.selectBelow", json!({}));
+    run("layer.selectAbove", json!({}));
+    run("layer.mergeVisible", json!({}));
+    let flat = run("layer.flattenImage", json!({}));
+    assert_eq!(flat.layers.len(), 1);
+    for turn in ["90ccw", "90cw", "flipCanvasHorizontal", "flipCanvasVertical"] {
+        run(&format!("image.imageRotation.{turn}"), json!({}));
+    }
+    while d.undo_steps() > 2 {
+        d.key(Key::Z, Modifiers::COMMAND);
+    }
+
+    // Every action by itself, over a painting with something on it. Those that open a file dialog wait for a person.
+    for a in mypaint::keymap::all().filter(|a| !a.is_held() && !matches!(a, A::Open | A::SaveAs)) {
+        d.app.act(&ctx, a);
+        d.frame(Vec::new());
+        d.app.transform = None;
+        d.frame(Vec::new());
+    }
+    let complaints: Vec<_> = d.app.ui.toasts.iter().map(|t| t.0.clone()).filter(|t| t.contains("annot") || t.contains("nvalid") || t.contains("nknown")).collect();
+    assert!(complaints.is_empty(), "{complaints:?}");
+
+    for (m, name, _) in Mirror::ALL {
+        d.app.set.mirror = m;
+        d.app.mirror_on = true;
+        d.app.engine.notices.clear();
+        d.app.apply_symmetry();
+        assert!(d.app.engine.notices.is_empty() && d.app.engine.st().symmetry.is_some(), "{name}: {:?}", d.app.engine.notices);
+    }
+}
+
+#[test]
+fn fill_wand_lasso_and_clipboard() {
+    let mut d = Driver::new("fill");
+    let ctx = d.ctx.clone();
+    d.app.pick_brush("digital/opaque");
+    // A closed frame to fill.
+    d.app.set.shape_filled = false;
+    d.app.set_tool(Tool::Shape);
+    d.stroke([200.0, 200.0], [500.0, 400.0], |_| None);
+    d.app.set.foreground = [0.1, 0.7, 0.2];
+    d.app.set_tool(Tool::Fill);
+    let p = d.at([350.0, 300.0]);
+    d.frame(vec![Event::PointerMoved(p), d.button(p, PointerButton::Primary, true)]);
+    d.frame(vec![d.button(p, PointerButton::Primary, false)]);
+    assert!(d.color(350, 300)[1] > 0.65 && d.color(100, 100)[3] < 0.01, "{:?}", d.app.ui.toasts);
+    d.app.set_tool(Tool::Wand);
+    d.frame(vec![Event::PointerMoved(p), d.button(p, PointerButton::Primary, true)]);
+    d.frame(vec![d.button(p, PointerButton::Primary, false)]);
+    assert!(d.app.engine.has_selection());
+    d.app.act(&ctx, mypaint::keymap::Action::Cut);
+    assert!(d.color(350, 300)[3] < 0.05);
+    d.app.act(&ctx, mypaint::keymap::Action::Deselect);
+    d.app.act(&ctx, mypaint::keymap::Action::Paste);
+    assert!(d.color(350, 300)[1] > 0.65 && d.app.engine.doc().layers.len() == 2);
+    // A round lasso, then a stroke across it stays inside.
+    d.app.act(&ctx, mypaint::keymap::Action::NewLayer);
+    d.app.set_tool(Tool::Lasso);
+    for i in 0..=24 {
+        let a = f64::from(i) / 24.0 * std::f64::consts::TAU;
+        let p = d.at([600.0 + 80.0 * a.cos(), 500.0 + 60.0 * a.sin()]);
+        let mut e = vec![Event::PointerMoved(p)];
+        if i == 0 {
+            e.push(d.button(p, PointerButton::Primary, true));
+        } else if i == 24 {
+            e.push(d.button(p, PointerButton::Primary, false));
+        }
+        d.frame(e);
+    }
+    d.app.pick_brush("digital/opaque");
+    d.stroke([450.0, 500.0], [750.0, 500.0], |_| None);
+    assert!(d.color(600, 500)[3] > 0.9 && d.color(480, 500)[3] < 0.01 && d.color(720, 500)[3] < 0.01);
+    assert!(d.app.engine.notices.is_empty() && d.app.ui.toasts.is_empty(), "{:?}", d.app.ui.toasts);
+}
+
+#[test]
+fn versions_and_pages() {
+    let mut d = Driver::new("versions");
+    let ctx = d.ctx.clone();
+    d.app.pick_brush("digital/opaque");
+    d.stroke([100.0, 300.0], [700.0, 300.0], |_| pressing(1.0));
+    d.app.act(&ctx, mypaint::keymap::Action::Save);
+    d.app.saver.wait();
+    let dir = d.app.book.dir_of(&d.app.page_id);
+    let v = mypaint::storage::versions(&dir);
+    assert_eq!(v.len(), 1);
+    d.app.act(&ctx, mypaint::keymap::Action::Clear);
+    d.app.act(&ctx, mypaint::keymap::Action::SelectAll);
+    d.app.act(&ctx, mypaint::keymap::Action::Clear);
+    assert!(d.color(400, 300)[3] < 0.01);
+    d.app.restore_version(&v[0].path);
+    assert!(d.color(400, 300)[3] > 0.9);
+    d.check_canvas();
+
+    let first = d.app.page_id.clone();
+    d.app.new_page(&ctx, [500, 500]);
+    d.stroke([100.0, 100.0], [300.0, 100.0], |_| pressing(1.0));
+    d.key(Key::PageUp, Modifiers::NONE);
+    assert_eq!((d.app.page_id.clone(), d.app.engine.size()), (first, [800, 600]));
+    assert!(d.color(400, 300)[3] > 0.9);
+    d.key(Key::PageDown, Modifiers::NONE);
+    assert_eq!(d.app.engine.size(), [500, 500]);
+    assert!(d.color(200, 100)[3] > 0.9, "the second page was saved on the way out");
+}
+
+#[test]
+fn photoshop_brushes_can_be_imported() {
+    use serde_json::json;
+    let mut d = Driver::new("abr");
+    let file = d.data.join("set.abr");
+    let mut s = photocraft_engine::Session::new();
+    let names: Vec<String> = s.tools.presets.iter().map(|p| p.name.clone()).collect();
+    s.execute("brush.presets.exportAbr", json!({ "path": file.to_string_lossy(), "presets": names })).unwrap();
+    d.app.import_brushes(&file);
+    let own: Vec<_> = d.app.lib.in_category(mypaint::brushes::Category::Custom).cloned().collect();
+    assert!(own.len() > 5, "{:?}", d.app.ui.toasts);
+    assert!(own.iter().any(|b| b.settings.tip.bitmap().is_some()), "no sampled tip came along");
+    d.stroke([100.0, 300.0], [700.0, 300.0], |_| pressing(1.0));
+    assert_eq!(d.undo_steps(), 1);
+}
+
+#[test]
+fn every_brush_paints_erases_and_blends_on_the_canvas() {
+    let mut d = Driver::new("brushes");
+    let ids: Vec<String> = d.app.lib.all().map(|b| b.id.clone()).collect();
+    for (i, id) in ids.iter().enumerate() {
+        d.app.hold_brush(id, i % 3);
+        let y = 50.0 + (i % 10) as f64 * 50.0;
+        d.stroke([100.0, y], [400.0, y + 20.0], |t| Some(Pen { pressure: 0.2 + 0.8 * t, tilt: [30.0, 10.0], ..Pen::default() }));
+    }
+    assert!(d.app.engine.notices.is_empty() && d.app.ui.toasts.is_empty(), "{:?}", d.app.ui.toasts);
     d.check_canvas();
 }

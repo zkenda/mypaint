@@ -160,6 +160,7 @@ pub struct App {
     pub events: Vec<Ev>,
     last_pen: Option<Pen>,
     pub pen_seen_at: f64,
+    barrel_held: bool,
     keys: Vec<(Key, Option<Key>, bool, bool, Modifiers)>,
     clipboard: Vec<Event>,
     pub pointer: Option<Pos2>,
@@ -313,6 +314,7 @@ impl App {
             events: Vec::new(),
             last_pen: None,
             pen_seen_at: f64::NEG_INFINITY,
+            barrel_held: false,
             keys: Vec::new(),
             clipboard: Vec::new(),
             pointer: None,
@@ -427,10 +429,33 @@ impl App {
         if let Some(e) = self.events.last() {
             self.pointer = Some(e.pos);
         }
+        if cfg!(windows) {
+            let b = craft_tablet::windows_ink::take_barrel();
+            self.barrel(b.held || b.at_contact, b.clicked, pen_now, time);
+        }
         if raw.events.iter().any(|e| matches!(e, Event::PointerGone)) {
             self.pointer = None;
         }
         self.now = time;
+    }
+
+    /// Windows reports the button on the pen apart from the pointer. Make it the right button it is
+    /// on every other system; `clicked` is a press too short to be seen as held.
+    pub fn barrel(&mut self, held: bool, clicked: bool, pen: Option<Pen>, time: f64) {
+        let pos = self.pointer.or(self.ui.last_pos);
+        let mut ends = Vec::new();
+        if held != self.barrel_held {
+            ends.push(held);
+        } else if clicked && !held {
+            ends.extend([true, false]);
+        }
+        self.barrel_held = held;
+        for down in ends {
+            let what = if down { What::Down(PointerButton::Secondary) } else { What::Up(PointerButton::Secondary) };
+            if let Some(pos) = pos {
+                self.events.push(Ev { what, pos, pen, time });
+            }
+        }
     }
 
     /// Fingers are on the screen, and the pen is not.

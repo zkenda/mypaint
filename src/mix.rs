@@ -149,11 +149,12 @@ impl Mixer {
         }
         pass.paint = Some((color, amount));
 
+        let stir = pigment::Stir::new(color, self.pigment);
         let lay = |px: &mut [f32], k: f32| {
             let a = alpha.map_or(1.0, |i| px[i]);
             let out = if self.lock_alpha { a } else { a + (amount - a) * k };
             let t = if self.lock_alpha { amount * k } else if out > 1e-5 { (amount * k / out).min(1.0) } else { 0.0 };
-            let mixed = if a <= 1e-4 { color } else { pigment::mix([px[0], px[1], px[2]], color, t, self.pigment && t < 0.98) };
+            let mixed = if a <= 1e-4 { color } else { stir.stirred([px[0], px[1], px[2]], t) };
             px[..3].copy_from_slice(&mixed);
             if let Some(i) = alpha {
                 px[i] = out;

@@ -281,10 +281,10 @@ fn row(app: &mut App, ui: &mut Ui, r: &Row, drop_at: &mut Option<(LayerId, Layer
         && r.parent != Some(*from)
     {
         let t = (p.y - rect.top()) / rect.height();
-        let place = if r.group && (0.3..0.7).contains(&t) { "inside" } else if t < 0.5 { "above" } else { "below" };
+        let place = if r.group && (0.3..0.7).contains(&t) { "into" } else if t < 0.5 { "above" } else { "below" };
         let line = Stroke::new(2.0, theme::ACCENT);
         match place {
-            "inside" => drop(ui.painter().rect_stroke(rect, 6.0, line, egui::StrokeKind::Inside)),
+            "into" => drop(ui.painter().rect_stroke(rect, 6.0, line, egui::StrokeKind::Inside)),
             "above" => drop(ui.painter().hline(rect.x_range(), rect.top() - 1.0, line)),
             _ => drop(ui.painter().hline(rect.x_range(), rect.bottom() + 1.0, line)),
         }
