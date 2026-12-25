@@ -21,6 +21,32 @@ DIST = ROOT / "dist"
 LICENSE = re.compile(r"^(licen[sc]e|copying|copyright|notice|attribution|unlicense)", re.I)
 
 
+# Files a program must not need to start: the Visual C++ redistributable and the printing parts that
+# some Windows editions leave out.
+NOT_EVERYWHERE = re.compile(r"^(vcruntime|msvcp|prntvpt|windows\.data\.pdf)", re.I)
+
+
+def needed_at_start(exe):
+    """The files Windows loads before an .exe runs, from the import table in its header."""
+    u16 = lambda at: int.from_bytes(exe[at : at + 2], "little")
+    u32 = lambda at: int.from_bytes(exe[at : at + 4], "little")
+    pe = u32(0x3C)
+    first_section = pe + 24 + u16(pe + 20)
+    sections = [first_section + 40 * i for i in range(u16(pe + 6))]
+
+    def in_file(address):
+        s = next(s for s in sections if u32(s + 12) <= address < u32(s + 12) + u32(s + 16))
+        return address - u32(s + 12) + u32(s + 20)
+
+    # 64-bit programs only: the table's place is the second entry after a header of 112 bytes.
+    at, names = in_file(u32(pe + 24 + 112 + 8)), []
+    while u32(at + 12):
+        name = in_file(u32(at + 12))
+        names.append(exe[name : exe.index(0, name)].decode())
+        at += 20
+    return sorted(names, key=str.lower)
+
+
 def output(*command):
     return subprocess.run(command, cwd=ROOT, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout
 
@@ -102,8 +128,11 @@ def main():
     else:
         exe = "mypaint.exe" if system == "Windows" else "mypaint"
         shutil.copy2(release / exe, folder / exe)
-        if system == "Windows" and b"vcruntime140" in (folder / exe).read_bytes().lower():
-            sys.exit("mypaint.exe needs the Visual C++ redistributable; .cargo/config.toml should prevent that")
+        if system == "Windows":
+            needs = needed_at_start((folder / exe).read_bytes())
+            print("needed to start:", " ".join(needs))
+            if missing := [d for d in needs if NOT_EVERYWHERE.match(d)]:
+                sys.exit(f"some PCs lack {missing}: see build.rs and .cargo/config.toml")
     for f in ["README.md", "NOTICE.md"]:
         text = (ROOT / f).read_text("utf-8")
         # The picture stays in the repository.
