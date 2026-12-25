@@ -1,1 +1,112 @@
-# mypaint
+# MyPaint
+
+A painting app for people who just want to paint. Open it and the last painting is there, saved,
+with the brush you were using. No accounts, no cloud, no start screen, nothing sent anywhere.
+
+![A landscape painted with the built-in brushes, with the mixing palette open](docs/screenshot.png)
+
+The engine underneath (documents, layers, history, brushes, PSD files, pen input) is
+[PhotoCraft](https://github.com/storytold/photocraft)'s, used as a library. The interface, the wet
+paint, the brush set and everything about pages and saving are this project's own.
+
+## Run it
+
+You need [Rust](https://rustup.rs) 1.95 or newer.
+
+```bash
+cargo run --release
+```
+
+The first build compiles the whole engine and takes 10 to 20 minutes; later ones take seconds.
+Give it a file to open that instead: `cargo run --release -- picture.psd`.
+
+- **Windows:** the Visual Studio C++ build tools.
+- **macOS:** the Xcode command line tools.
+- **Linux:** a C compiler, and at run time `libxkbcommon-x11` on X11. File dialogs use the desktop
+  portal, or `zenity` without one.
+
+## Paint
+
+| | |
+|---|---|
+| Brush, eraser, smudge | `B` `E` `S` |
+| Size, opacity | `[` `]`, with `Shift` for opacity |
+| Pick a color | hold `Alt` |
+| Move, turn, zoom | hold `Space`, hold `R`, mouse wheel or pinch |
+| Radial menu | the pen's lower button, right click, or hold `Q` |
+| Undo, redo | `Ctrl+Z` `Ctrl+Shift+Z` |
+| Select, transform, fill, crop | `L` `M` `W`, `Ctrl+T`, `G`, `C` |
+| Hide everything | `Tab`, or `F` for fullscreen |
+| Mirror the view | `H` |
+| Mixing palette | `K` |
+| Physical paint | `P` |
+| Favorite brushes | `1` to `9` |
+| Next page, all pages | `Page Down`, `Ctrl+P` |
+
+Everything can be changed in Settings, pen buttons included. Hold a tool's key to borrow the tool:
+let go and the last one is back. Hold `Shift` to join a stroke to the last one with a straight line.
+
+**Any brush can paint, erase or blend:** right-click it in the library. A brush remembers how you
+last set it; *Restore* brings the original back. Photoshop `.abr` files and pictures can be
+imported as brushes.
+
+**Paint mixes like paint.** Blue and yellow make green, on the mixing palette and wherever a wet
+brush runs through another color. Oil, mixing and some other brushes carry wet paint; *Physical
+paint* makes all of them do it.
+
+## Tablets
+
+Pressure, tilt, barrel rotation, eraser end and pen buttons are read through Windows Ink or WinTab,
+the macOS tablet events, XInput2 or Wayland's tablet protocol. **Settings › Tablet** shows what your
+pen reports, live, next to the pressure curve and a place to try it.
+
+- No pressure on Windows? Switch to WinTab there and restart the app.
+- Fingers move the canvas and never paint, and a palm is ignored while the pen is near. Both can be
+  changed.
+- Keys on the tablet itself are set in its driver; give them the shortcuts you like.
+
+## Where paintings live
+
+Every page is saved a moment after each stroke, in the system's folder for app data (Settings ›
+General shows where; `MYPAINT_DATA` moves it). A page is a folder:
+
+| | |
+|---|---|
+| `painting.pcraft` | the painting with all layers; PhotoCraft opens it too |
+| `painting.before.pcraft` | an earlier copy, used if the painting cannot be read |
+| `undo.pcraft` | the last 40 undo steps |
+| `versions/` | what `Ctrl+S` keeps |
+| `replay.frames` | the recording for the timelapse |
+
+Pages removed from the sketchbook move to `removed/` and stay there until you delete them.
+
+Export writes PNG, JPEG, TIFF, WebP and layered PSD, with or without the paper, in sRGB, Display P3
+or Adobe RGB. It opens those and Krita, OpenRaster and GIMP files as well.
+
+## Good to know
+
+- Painting is in 8 bits a channel, sRGB. Pictures in other color spaces are converted when opened.
+- Wet brushes work on paint layers, not on masks.
+- A timelapse is a Motion-JPEG AVI: large, but it needs no encoder and every editor takes it.
+- Undo keeps the last 250 steps while the app is open.
+
+## Work on it
+
+```bash
+cargo test
+```
+
+`tests/app.rs` drives the whole app with a simulated pen. `src/lib.rs` has a map of the code.
+
+```bash
+cargo run --release --example latency
+```
+
+measures how long a pen movement takes to reach the canvas, and
+`cargo run --example brush_sheet -- sheet.png` draws every brush on one picture.
+
+PhotoCraft is pinned to one commit in `Cargo.toml`, along with the forks it builds against. To move
+to a newer one, change `rev` for all `photocraft-*` crates, and copy the `craft-tablet` rev and the
+`[patch.crates-io]` section from PhotoCraft's own `Cargo.toml` of that commit.
+
+[NOTICE.md](NOTICE.md) lists the work of others this app contains.

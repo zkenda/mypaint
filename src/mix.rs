@@ -137,7 +137,10 @@ impl Mixer {
         let (mut color, mut amount) = pass.paint.unwrap_or(start);
         // Take up what is on the canvas ...
         let take = per_dab(self.wet.pickup);
-        let next = amount + (there - amount) * if self.wet.load > 0.0 { 0.0 } else { take };
+        // A blender soaks up paint quickly but gives it off slowly: dragged out over bare canvas it
+        // spreads what it holds instead of thinning it to nothing at once.
+        let ease = if there < amount { 0.3 } else { 1.0 };
+        let next = amount + (there - amount) * if self.wet.load > 0.0 { 0.0 } else { take * ease };
         if let Some(under) = under {
             let t = take * there / (take * there + (1.0 - take) * amount).max(1e-4);
             color = pigment::mix(color, under, t, self.pigment);

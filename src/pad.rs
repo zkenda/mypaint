@@ -115,8 +115,12 @@ impl Pad {
         self.stroke.is_some()
     }
 
+    /// The color one sees at `p`: thin paint has the board shining through.
     pub fn pick(&self, p: [f64; 2]) -> Option<[f32; 3]> {
-        self.engine.pick(p)
+        let (x, y) = (p[0].floor() as i32, p[1].floor() as i32);
+        let c = photocraft_compose::render(self.engine.doc(), Rect::new(x, y, x + 1, y + 1)).get(x, y);
+        let board = [BOARD.r(), BOARD.g(), BOARD.b()].map(|v| f32::from(v) / 255.0);
+        (c[3] > 0.02).then(|| [0, 1, 2].map(|i| c[i] * c[3] + board[i] * (1.0 - c[3])))
     }
 
     pub fn paint(&mut self, painter: &Painter, r: ScreenRect) {
@@ -129,5 +133,35 @@ impl Pad {
         let doc = self.stroke.as_ref().map_or_else(|| self.engine.doc(), |s| s.doc()).clone();
         self.display.paint(&painter.with_clip_rect(r), &doc, &Self::projection(r, painter.ctx().pixels_per_point()), 50.0);
         self.engine.notices.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stirred_paint_is_picked_up_as_it_looks() {
+        let mut pad = Pad::load(Path::new("/nonexistent.png"));
+        let how = |color| How { using: Use::Paint, color, background: [1.0; 3], stabilizer: 0.0, string: false, pigment: true, physical: false, zoom: 1.0 };
+        let own = pad.brush();
+        let line = |pad: &mut Pad, mode, color, x0: f64, x1: f64| {
+            pad.mode = mode;
+            let p = |i: usize| StrokePoint { time: i as f64 * 8.0, ..StrokePoint::new(x0 + (x1 - x0) * i as f64 / 20.0, 160.0, 1.0) };
+            pad.start(how(color), &own, p(0));
+            for i in 1..=20 {
+                pad.push(&[p(i)]);
+            }
+            pad.end();
+        };
+        assert_eq!(pad.pick([240.0, 160.0]), None, "a clean board has nothing to pick up");
+        line(&mut pad, Mode::Dab, [0.98, 0.85, 0.1], 100.0, 200.0);
+        line(&mut pad, Mode::Dab, [0.1, 0.3, 0.75], 260.0, 360.0);
+        for _ in 0..3 {
+            line(&mut pad, Mode::Mix, [0.0; 3], 130.0, 330.0);
+            line(&mut pad, Mode::Mix, [0.0; 3], 330.0, 130.0);
+        }
+        let c = pad.pick([230.0, 160.0]).unwrap();
+        assert!(c[1] > c[0] + 0.05 && c[1] > c[2], "yellow and blue should stir to green: {c:?}");
     }
 }
