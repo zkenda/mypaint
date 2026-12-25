@@ -6,6 +6,7 @@
 //! - [`app`]: what is open, what each action does, saving
 //! - [`canvas`]: the pen on the canvas, tools and overlays
 //! - [`stroke`], [`mix`], [`pigment`]: strokes, wet paint, color mixing
+//! - [`perspective`]: vanishing points, the grid and the ruler that strokes follow
 //! - [`display`], [`flat`], [`view`]: getting the painting on screen fast
 //! - [`brushes`], [`brush_set`], [`tips`]: the brush library
 //! - [`storage`], [`replay`], [`export`], [`paper`]: pages on disk and what leaves them
@@ -24,6 +25,7 @@ pub mod keymap;
 pub mod mix;
 pub mod pad;
 pub mod paper;
+pub mod perspective;
 pub mod pigment;
 pub mod replay;
 pub mod settings;

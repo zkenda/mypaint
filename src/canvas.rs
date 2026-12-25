@@ -12,6 +12,7 @@ use crate::app::{App, Ev, Tool, What};
 use crate::display::{composite, premultiply, quad};
 use crate::flat::Flat;
 use crate::paper;
+use crate::perspective::{Part, Perspective, Rail};
 use crate::settings::{Mirror, ShapeKind, bytes};
 use crate::stroke::Stroke;
 use crate::tablet::{Pen, Touch};
@@ -32,6 +33,7 @@ pub enum Drag {
     Shape { from: [f64; 2], to: [f64; 2] },
     Transform { grip: Grip, from: [f64; 2], start: Placement },
     Crop { grip: Grip, from: [f64; 2], start: [f64; 4] },
+    Perspective { part: Part, from: [f64; 2], start: Box<Perspective> },
 }
 
 /// Which part of a box is held: a side or corner (-1, 0 or 1 each way), the inside, or outside.
@@ -332,6 +334,7 @@ impl App {
     }
 
     fn begin_stroke(&mut self, tool: Tool, first: StrokePoint) -> Rect {
+        self.rail = None;
         let how = self.how(tool, self.view.zoom);
         let brush = self.brushes[tool.brush_slot()].clone();
         match Stroke::begin(&mut self.engine, &brush, how, first) {
@@ -385,15 +388,19 @@ impl App {
             Tool::Brush | Tool::Eraser | Tool::Smudge => {
                 self.ui.mouse = None;
                 let p = self.stroke_point(proj, ev);
+                let rail = self.ruler().and_then(|r| Rail::new(r, d, proj.scale()));
                 if ctx.input(|i| i.modifiers.shift) && let Some(from) = self.last_end {
                     let line: Vec<_> = along(from, d, p.time).into_iter().map(|q| StrokePoint { pressure: p.pressure, pressure_present: p.pressure_present, ..q }).collect();
                     let mut r = self.begin_stroke(tool, line[0]);
                     if let Drag::Stroke(s) = &mut self.drag {
                         r = join(r, s.push(&line[1..]));
                     }
+                    self.rail = rail;
                     return r;
                 }
-                return self.begin_stroke(tool, p);
+                let r = self.begin_stroke(tool, p);
+                self.rail = rail;
+                return r;
             }
             Tool::Pan => self.drag = Drag::Pan,
             Tool::Turn => self.drag = Drag::Turn,
@@ -444,6 +451,13 @@ impl App {
                     self.drag = Drag::Crop { grip, from: d, start: c.rect };
                 }
             }
+            Tool::Perspective => {
+                if let Some(p) = self.page.perspective
+                    && let Some(part) = p.part_at(proj, ev.pos)
+                {
+                    self.drag = Drag::Perspective { part, from: d, start: Box::new(p) };
+                }
+            }
         }
         Rect::EMPTY
     }
@@ -473,7 +487,14 @@ impl App {
                 }
             }
             Drag::Select { from, to } | Drag::Shape { from, to } => *to = if shift { squared(*from, d) } else { d },
-            Drag::Line { from, to } => *to = if shift { snapped(*from, d) } else { d },
+            Drag::Line { from, to } => {
+                *to = match self.page.perspective.filter(|p| p.ruler) {
+                    _ if shift => snapped(*from, d),
+                    Some(p) => p.snapped(*from, d),
+                    None => d,
+                }
+            }
+            Drag::Perspective { part, from, start } => self.page.perspective = Some(start.dragged(*part, *from, d)),
             Drag::Transform { grip, from, start } => {
                 if let Some(t) = &mut self.transform {
                     t.now = Transform::drag(t.src, *start, *grip, *from, d, shift);
@@ -729,10 +750,15 @@ impl App {
                         self.button(ctx, b, false);
                     }
                     if Some(b) == self.ui.drag_button && !matches!(self.drag, Drag::None) {
-                        if let Drag::Stroke(s) = &mut self.drag
-                            && !batch.is_empty()
-                        {
-                            changed = join(changed, s.push(&std::mem::take(&mut batch)));
+                        if let Drag::Stroke(s) = &mut self.drag {
+                            let mut rest = std::mem::take(&mut batch);
+                            if let Some(r) = &mut self.rail {
+                                rest = r.follow(rest);
+                                rest.extend(r.finish());
+                            }
+                            if !rest.is_empty() {
+                                changed = join(changed, s.push(&rest));
+                            }
                         }
                         changed = join(changed, self.end_drag(ctx));
                     }
@@ -742,6 +768,12 @@ impl App {
         }
         let now = self.now() * 1000.0;
         if let Drag::Stroke(s) = &mut self.drag {
+            if let Some(r) = &mut self.rail {
+                batch = r.follow(batch);
+                if batch.is_empty() {
+                    r.wait(now);
+                }
+            }
             let r = if batch.is_empty() { s.wait(now) } else { s.push(&batch) };
             changed = join(changed, r);
             if s.wants_time() {
@@ -842,6 +874,7 @@ impl App {
             painter.add(quad(t.picture.id(), [(c[0], uv[0]), (c[1], uv[1]), (c[2], uv[2]), (c[3], uv[3])], tint));
         }
         self.grain(&ctx, &painter, sheet, size);
+        self.perspective(&painter, &proj, over);
         self.overlays(&ctx, &painter, &proj);
         self.cursor(&ctx, &painter, &proj, over);
     }
@@ -862,6 +895,34 @@ impl App {
             let uv = [pos2(0.0, 0.0), pos2(u, 0.0), pos2(u, v), pos2(0.0, v)];
             let s = (strength * 255.0) as u8;
             painter.add(quad(tex.id(), [(sheet[0], uv[0]), (sheet[1], uv[1]), (sheet[2], uv[2]), (sheet[3], uv[3])], Color32::from_rgba_premultiplied(s, s, s, s)));
+        }
+    }
+
+    fn perspective(&self, painter: &egui::Painter, proj: &Projection, over: bool) {
+        let Some(p) = &self.page.perspective else { return };
+        let size = self.engine.size();
+        if p.grid {
+            p.draw_grid(painter, proj, size);
+        }
+        if self.tool == Tool::Perspective {
+            let held = match &self.drag {
+                Drag::Perspective { part, .. } => Some(*part),
+                _ => self.pointer.filter(|_| over).and_then(|at| p.part_at(proj, at)),
+            };
+            return p.draw_setup(painter, proj, size, held);
+        }
+        if !p.ruler {
+            return;
+        }
+        match (&self.drag, &self.rail) {
+            (Drag::Stroke(_), Some(r)) => p.draw_rail(painter, proj, r),
+            (Drag::None, _) => {
+                let tool = self.effective_tool(self.feed.now());
+                if let Some(at) = self.pointer.filter(|_| over && self.radial.is_none() && tool.paints() && tool != Tool::Shape) {
+                    p.draw_choices(painter, proj, at, self.brushes[tool.brush_slot()].settings.size / 2.0 * proj.scale());
+                }
+            }
+            _ => {}
         }
     }
 
@@ -1067,6 +1128,10 @@ impl App {
                     Grip::Outside if self.transform.is_some() => CursorIcon::Alias,
                     Grip::Outside => CursorIcon::Default,
                 });
+            }
+            Tool::Perspective => {
+                let held = self.page.perspective.is_some_and(|p| p.part_at(proj, at).is_some());
+                ctx.set_cursor_icon(if busy { CursorIcon::Grabbing } else if held { CursorIcon::Grab } else { CursorIcon::Default });
             }
             Tool::Fill | Tool::Wand | Tool::Lasso | Tool::SelectRect => ctx.set_cursor_icon(CursorIcon::Crosshair),
         }

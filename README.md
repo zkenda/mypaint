@@ -58,6 +58,8 @@ Give it a file to open that instead: `cargo run --release -- picture.psd`.
 | Select, transform, fill, crop | `L` `M` `W`, `Ctrl+T`, `G`, `C` |
 | Hide everything | `Tab`, or `F` for fullscreen |
 | Mirror the view | `H` |
+| Perspective ruler, grid | `V`, `Shift+V` |
+| Set up the perspective | `Alt+V` |
 | Mixing palette | `K` |
 | Physical paint | `P` |
 | Favorite brushes | `1` to `9` |
@@ -73,6 +75,12 @@ imported as brushes.
 **Paint mixes like paint.** Blue and yellow make green, on the mixing palette and wherever a wet
 brush runs through another color. Oil, mixing and some other brushes carry wet paint; *Physical
 paint* makes all of them do it.
+
+**Draw in perspective.** The *ruler* holds strokes, erasing and the line tool to one, two or three
+vanishing points: start in roughly the right direction and the line runs true. The *grid* shows a floor
+and walls. Each has its own switch. To fit them to a drawing, lay the two lines of each color over edges
+that run the same way in it; the vanishing points may be far off the page. Every page remembers its own,
+and neither is in the exported picture.
 
 ## Tablets
 

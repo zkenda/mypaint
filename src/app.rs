@@ -1,7 +1,7 @@
 //! The app: what is open, what each action does, and keeping it all saved.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Instant;
 
 use egui::{Context, Event, Key, Modifiers, PointerButton, Pos2, Rect as ScreenRect, Vec2, pos2, vec2};
@@ -14,6 +14,7 @@ use crate::canvas::{Crop, Drag, Transform};
 use crate::display::Display;
 use crate::engine::{Engine, blank};
 use crate::keymap::{Action, PenButton};
+use crate::perspective::{Affine, Perspective, Rail};
 use crate::settings::{Settings, Slot, bytes, floats};
 use crate::storage::{self, Done, Job, Opened, Page, Saver, Sketchbook};
 use crate::stroke::{How, Use};
@@ -34,6 +35,7 @@ pub enum Tool {
     Shape,
     Transform,
     Crop,
+    Perspective,
     Pick,
     Pan,
     Turn,
@@ -54,6 +56,7 @@ impl Tool {
             Action::Shape => Self::Shape,
             Action::Transform => Self::Transform,
             Action::Crop => Self::Crop,
+            Action::PerspectiveSetup => Self::Perspective,
             Action::Pick => Self::Pick,
             Action::Pan => Self::Pan,
             Action::Rotate => Self::Turn,
@@ -121,6 +124,14 @@ pub struct Radial {
     pub sticky: bool,
 }
 
+/// A crop, scaling or turn of the whole page, to be followed by its perspective when it is undone.
+struct Reshaped {
+    before: Weak<Document>,
+    after: Weak<Document>,
+    by: Affine,
+    back: Affine,
+}
+
 pub struct App {
     pub engine: Engine,
     pub lib: Library,
@@ -154,6 +165,11 @@ pub struct App {
     pub transform: Option<Transform>,
     pub crop: Option<Crop>,
     pub mirror_on: bool,
+    /// The perspective line the stroke being drawn is held to.
+    pub rail: Option<Rail>,
+    /// The perspective before it was set up anew, for Escape.
+    perspective_before: Option<Option<Perspective>>,
+    reshaped: Vec<Reshaped>,
     /// Where the last stroke ended, for joining the next one to it with Shift.
     pub last_end: Option<[f64; 2]>,
 
@@ -310,6 +326,9 @@ impl App {
             transform: None,
             crop: None,
             mirror_on: false,
+            rail: None,
+            perspective_before: None,
+            reshaped: Vec::new(),
             last_end: None,
             events: Vec::new(),
             last_pen: None,
@@ -649,6 +668,10 @@ impl App {
         if self.tool == Tool::Crop {
             self.crop = None;
         }
+        if self.tool == Tool::Perspective {
+            self.perspective_before = None;
+            self.save_now(false);
+        }
         self.tool = t;
         match t {
             Tool::Transform => {
@@ -659,6 +682,11 @@ impl App {
             Tool::Crop => {
                 let [w, h] = self.engine.size();
                 self.crop = Some(Crop::new([0.0, 0.0, f64::from(w), f64::from(h)]));
+            }
+            Tool::Perspective => {
+                self.perspective_before = Some(self.page.perspective);
+                let size = self.engine.size();
+                self.page.perspective.get_or_insert_with(|| Perspective { grid: true, ruler: true, ..Perspective::new(2, size) });
             }
             _ => {}
         }
@@ -765,7 +793,7 @@ impl App {
         // Everything that edits the painting first settles a transform in progress.
         let settles = !matches!(
             a,
-            Action::Fit | Action::ActualSize | Action::ZoomIn | Action::ZoomOut | Action::Flip | Action::ResetRotation | Action::HideUi | Action::Focus | Action::Reference | Action::Undo
+            Action::Fit | Action::ActualSize | Action::ZoomIn | Action::ZoomOut | Action::Flip | Action::ResetRotation | Action::HideUi | Action::Focus | Action::Reference | Action::PerspectiveGrid | Action::PerspectiveRuler | Action::Undo
         );
         if self.transform.is_some() && a == Action::Undo {
             self.cancel();
@@ -816,17 +844,21 @@ impl App {
                 self.mirror_on = !self.mirror_on;
                 self.apply_symmetry();
             }
+            Action::PerspectiveGrid => self.switch_perspective(false),
+            Action::PerspectiveRuler => self.switch_perspective(true),
             Action::Undo => {
+                let was = Arc::as_ptr(e.doc());
                 if e.undo().is_none() {
                     self.say("Nothing left to undo");
                 }
-                self.after_history();
+                self.after_history(was);
             }
             Action::Redo => {
+                let was = Arc::as_ptr(e.doc());
                 if e.redo().is_none() {
                     self.say("Nothing to redo");
                 }
-                self.after_history();
+                self.after_history(was);
             }
             Action::Copy => drop(e.run("edit.copy", json!({}))),
             Action::Cut => drop(e.run("edit.cut", json!({}))),
@@ -882,7 +914,17 @@ impl App {
         }
     }
 
-    fn after_history(&mut self) {
+    /// After a step through the history from the painting `was`.
+    fn after_history(&mut self, was: *const Document) {
+        let now = Arc::as_ptr(self.engine.doc());
+        let by = self.reshaped.iter().find_map(|r| match (r.before.as_ptr(), r.after.as_ptr()) {
+            ends if ends == (now, was) => Some(r.back),
+            ends if ends == (was, now) => Some(r.by),
+            _ => None,
+        });
+        if let Some(by) = by {
+            self.map_perspective(by);
+        }
         // The layer whose mask was being painted may be gone.
         self.engine.on_mask &= self.engine.active_layer().is_some_and(|l| l.mask.is_some());
         self.last_end = None;
@@ -898,12 +940,19 @@ impl App {
                 self.display.invalidate(Some(s.bounds()));
                 return;
             }
+            Drag::Perspective { start, .. } => {
+                self.page.perspective = Some(*start);
+                return;
+            }
             _ => return,
         }
         if let Some(t) = self.transform.take() {
             self.display.invalidate(Some(t.area));
             self.tool = Tool::Brush;
         } else if self.crop.take().is_some() {
+            self.tool = Tool::Brush;
+        } else if let Some(p) = self.perspective_before.take() {
+            self.page.perspective = p;
             self.tool = Tool::Brush;
         } else if self.ui.close_a_window() {
         } else if self.ui.focus {
@@ -917,7 +966,7 @@ impl App {
     }
 
     fn confirm(&mut self) {
-        if self.transform.is_some() {
+        if self.transform.is_some() || self.tool == Tool::Perspective {
             self.set_tool(Tool::Brush);
         } else if self.crop.is_some() {
             self.apply_crop();
@@ -929,12 +978,65 @@ impl App {
             let [x0, y0, x1, y1] = c.rect.map(|v| v.round() as i64);
             let [w, h] = self.engine.size();
             if [x0, y0, x1, y1] != [0, 0, i64::from(w), i64::from(h)] {
-                self.engine.run("image.crop", json!({ "x": x0, "y": y0, "width": (x1 - x0).max(1), "height": (y1 - y0).max(1) }));
+                self.reshape("image.crop", json!({ "x": x0, "y": y0, "width": (x1 - x0).max(1), "height": (y1 - y0).max(1) }));
                 self.view.center = [self.view.center[0] - x0 as f64, self.view.center[1] - y0 as f64];
                 self.apply_symmetry();
             }
         }
         self.tool = Tool::Brush;
+    }
+
+    /// Crop, scale or turn the whole painting. Its perspective goes along.
+    pub fn reshape(&mut self, id: &str, p: serde_json::Value) -> bool {
+        let [w, h] = self.engine.size().map(f64::from);
+        let n = |k: &str| p[k].as_f64().unwrap_or(0.0);
+        let (by, back): (Affine, Affine) = match id {
+            "image.crop" => ([1.0, 0.0, 0.0, 1.0, -n("x"), -n("y")], [1.0, 0.0, 0.0, 1.0, n("x"), n("y")]),
+            "image.imageSize" => ([n("width") / w, 0.0, 0.0, n("height") / h, 0.0, 0.0], [w / n("width"), 0.0, 0.0, h / n("height"), 0.0, 0.0]),
+            "image.imageRotation.90cw" => ([0.0, 1.0, -1.0, 0.0, h, 0.0], [0.0, -1.0, 1.0, 0.0, 0.0, h]),
+            "image.imageRotation.90ccw" => ([0.0, -1.0, 1.0, 0.0, 0.0, w], [0.0, 1.0, -1.0, 0.0, w, 0.0]),
+            "image.imageRotation.flipCanvasHorizontal" => [[-1.0, 0.0, 0.0, 1.0, w, 0.0]; 2].into(),
+            "image.imageRotation.flipCanvasVertical" => [[1.0, 0.0, 0.0, -1.0, 0.0, h]; 2].into(),
+            _ => [[1.0, 0.0, 0.0, 1.0, 0.0, 0.0]; 2].into(),
+        };
+        let before = Arc::downgrade(self.engine.doc());
+        if self.engine.run(id, p).is_none() {
+            return false;
+        }
+        self.map_perspective(by);
+        self.reshaped.retain(|r| r.before.strong_count() > 0 && r.after.strong_count() > 0);
+        self.reshaped.push(Reshaped { before, after: Arc::downgrade(self.engine.doc()), by, back });
+        true
+    }
+
+    /// Move the perspective with the page, and the one Escape goes back to.
+    fn map_perspective(&mut self, by: Affine) {
+        for p in [Some(&mut self.page.perspective), self.perspective_before.as_mut()].into_iter().flatten().flatten() {
+            *p = p.mapped(by);
+        }
+    }
+
+    /// Turn the perspective's ruler or grid on or off. The first time there is one to set up.
+    fn switch_perspective(&mut self, ruler: bool) {
+        let first = self.page.perspective.is_none();
+        if first {
+            self.set_tool(Tool::Perspective);
+        }
+        let Some(p) = &mut self.page.perspective else { return };
+        if first {
+            (p.ruler, p.grid) = (ruler, !ruler);
+        } else if ruler {
+            p.ruler = !p.ruler;
+            let on = p.ruler;
+            self.say(if on { "Perspective ruler on: strokes run to the vanishing points" } else { "Perspective ruler off" });
+        } else {
+            p.grid = !p.grid;
+        }
+    }
+
+    /// The perspective whose lines strokes follow now.
+    pub fn ruler(&self) -> Option<&Perspective> {
+        self.page.perspective.as_ref().filter(|p| p.ruler)
     }
 
     pub fn apply_symmetry(&mut self) {
@@ -985,7 +1087,9 @@ impl App {
         self.transform = None;
         self.crop = None;
         self.drag = Drag::None;
-        self.tool = if matches!(self.tool, Tool::Transform | Tool::Crop) { Tool::Brush } else { self.tool };
+        self.perspective_before = None;
+        self.reshaped.clear();
+        self.tool = if matches!(self.tool, Tool::Transform | Tool::Crop | Tool::Perspective) { Tool::Brush } else { self.tool };
         self.engine.open(o.doc.clone());
         restore(&mut self.engine, &o);
         self.display = Display::new(self.engine.size());
@@ -1180,7 +1284,7 @@ impl App {
             let painting = changed || self.saved_page.as_ref().is_none_or(|p| p.paper != self.page.paper);
             let history = history && (changed || !self.saved_history);
             let steps = history.then(|| storage::steps_of(&self.engine.st().history));
-            self.saver.send(Job::Save { dir: self.book.dir_of(&self.page_id), doc: self.engine.doc().clone(), painting, page: self.page.clone(), history: steps });
+            self.saver.send(Job::Save { dir: self.book.dir_of(&self.page_id), doc: self.engine.doc().clone(), painting, page: Box::new(self.page.clone()), history: steps });
             self.saving = true;
             self.saved_history = history || (!changed && self.saved_history);
             self.saved = Some(self.state());

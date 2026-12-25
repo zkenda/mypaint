@@ -22,6 +22,7 @@ icons! {
     "star" "settings" "sliders-horizontal" "image" "palette" "flip-horizontal-2" "maximize" "minimize" "x" "chevron-down" "chevron-right"
     "arrow-left-right" "menu" "save" "download" "upload" "history" "film" "blend" "notebook" "merge" "ellipsis" "search" "check" "fingerprint"
     "corner-down-right" "refresh-cw" "tablet" "keyboard" "circle-dashed" "shapes" "axis-3d" "contrast" "between-vertical-end" "panels-top-left"
+    "perspective-grid" "perspective-ruler"
 }
 
 pub fn paint_icon(ui: &Ui, name: &str, rect: Rect, tint: Color32) {
