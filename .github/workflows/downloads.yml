@@ -1,7 +1,8 @@
 # Builds the app for Windows, macOS and Linux, tests it there, and packs it to download.
 #
 # - Push a version tag (v0.1.0): the downloads appear on the repository's Releases page.
-# - Or run it by hand (Actions > Downloads > Run workflow): they are at the bottom of the run's page.
+# - Or run it by hand (Actions > Downloads > Run workflow), for every system or one of them: they are at
+#   the bottom of the run's page.
 #
 # It does not run on every push: each run builds the whole engine three times, and GitHub counts a
 # minute on macOS about ten times.
@@ -11,32 +12,48 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      system:
+        description: Build for
+        type: choice
+        options: [All, Windows, macOS, Linux]
+        default: All
 
 permissions:
   contents: read
 
 jobs:
+  systems:
+    name: Systems
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      chosen: ${{ steps.choose.outputs.chosen }}
+    steps:
+      - id: choose
+        env:
+          # A tag has no choice to make and builds for all.
+          SYSTEM: ${{ inputs.system || 'All' }}
+          EVERY: |
+            [
+              {"system": "Windows", "runner": "windows-2025", "python": "python", "file": "MyPaint-Windows.zip"},
+              {"system": "macOS", "runner": "macos-15", "python": "python3", "file": "MyPaint-macOS-Apple-silicon.zip"},
+              {"system": "Linux", "runner": "ubuntu-24.04", "python": "python3", "file": "MyPaint-Linux.tar.gz",
+               "screen": "xvfb-run -a -s \"-screen 0 1440x900x24\""}
+            ]
+        run: |
+          chosen=$(jq -c --arg s "$SYSTEM" 'map(select($s == "All" or .system == $s))' <<< "$EVERY")
+          echo "chosen=$chosen" | tee -a "$GITHUB_OUTPUT"
+
   build:
     name: ${{ matrix.system }}
+    needs: systems
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - system: Windows
-            runner: windows-2025
-            python: python
-            file: MyPaint-Windows.zip
-          - system: macOS
-            runner: macos-15
-            python: python3
-            file: MyPaint-macOS-Apple-silicon.zip
-          - system: Linux
-            runner: ubuntu-24.04
-            python: python3
-            file: MyPaint-Linux.tar.gz
-            screen: xvfb-run -a -s "-screen 0 1440x900x24"
+        include: ${{ fromJSON(needs.systems.outputs.chosen) }}
     defaults:
       run:
         shell: bash
@@ -73,6 +90,13 @@ jobs:
       - name: Start the packed app
         run: ${{ matrix.screen }} ${{ matrix.python }} packaging/try.py
 
+      # The run's page says how it went. The download is offered either way.
+      - name: Try see-through mode
+        if: matrix.system == 'Windows'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: python packaging/try_see_through.py
+
       - name: Keep what it looked like
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -80,7 +104,7 @@ jobs:
           name: tried-on-${{ matrix.system }}
           path: |
             dist/screen-*.png
-            dist/app.log
+            dist/app*.log
           if-no-files-found: ignore
 
       - name: Offer the download

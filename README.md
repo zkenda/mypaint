@@ -27,7 +27,8 @@ git push origin v0.1.0
 ```
 
 Drafting a release with a new `v…` tag on the website does the same. To build without releasing, run
-**Actions › Downloads** by hand and take the files from the bottom of the run's page.
+**Actions › Downloads** by hand, for every system or just one, and take the files from the bottom of the
+run's page.
 
 ## Build it yourself
 
