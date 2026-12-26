@@ -22,6 +22,7 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     options.wgpu_options.surface = eframe::egui_wgpu::SurfaceConfig::LOW_LATENCY;
+    mypaint::graphics::configure(&mut options.wgpu_options.wgpu_setup);
     eframe::run_native(
         "MyPaint",
         options,

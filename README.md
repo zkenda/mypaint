@@ -117,6 +117,8 @@ or Adobe RGB. It opens those and Krita, OpenRaster and GIMP files as well.
 - Wet brushes work on paint layers, not on masks.
 - A timelapse is a Motion-JPEG AVI: large, but it needs no encoder and every editor takes it.
 - Undo keeps the last 250 steps while the app is open.
+- On Windows the window is drawn with DirectX 12, because Intel's Vulkan driver crashes. If it gives
+  trouble on your graphics card, setting `WGPU_BACKEND` to `vulkan` or `gl` before the start tries another.
 
 ## Work on it
 

@@ -281,6 +281,9 @@ impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, start: Start) -> Self {
         crate::ui::theme::apply(&cc.egui_ctx);
         egui_extras::install_image_loaders(&cc.egui_ctx);
+        if let Some(draws) = &cc.wgpu_render_state {
+            crate::graphics::adapt(&cc.egui_ctx, &draws.adapter.get_info());
+        }
         let feed = Feed::default();
         let tablet = tablet::start(cc, &feed, start.set.pen.wintab);
         let mut app = Self::with(&cc.egui_ctx, start, feed);

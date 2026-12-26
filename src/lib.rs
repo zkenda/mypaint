@@ -12,6 +12,7 @@
 //! - [`storage`], [`replay`], [`export`], [`paper`]: pages on disk and what leaves them
 //! - [`tablet`], [`keymap`], [`settings`]: the user's hand and habits
 //! - [`ui`], [`pad`]: the interface and the mixing palette
+//! - [`graphics`]: which graphics driver draws the window
 
 pub mod app;
 pub mod brush_set;
@@ -21,6 +22,7 @@ pub mod display;
 pub mod engine;
 pub mod export;
 pub mod flat;
+pub mod graphics;
 pub mod keymap;
 pub mod mix;
 pub mod pad;
