@@ -122,6 +122,8 @@ pub fn start(cc: &eframe::CreationContext<'_>, feed: &Feed, wintab: bool) -> cra
 pub struct PenSettings {
     /// Points of the pressure curve, from no pressure to full.
     pub curve: Vec<[f32; 2]>,
+    /// The reading that counts as full pressure: a pen may never get near the most it promises.
+    pub full: f32,
     pub touch: Touch,
     /// Windows: read the tablet through WinTab instead of Windows Ink.
     pub wintab: bool,
@@ -144,7 +146,7 @@ pub enum Touch {
 
 impl Default for PenSettings {
     fn default() -> Self {
-        Self { curve: CURVES[1].1.to_vec(), touch: Touch::Navigate, wintab: false, eraser_tip: true, mouse_pressure: false }
+        Self { curve: CURVES[1].1.to_vec(), full: 1.0, touch: Touch::Navigate, wintab: false, eraser_tip: true, mouse_pressure: false }
     }
 }
 
@@ -156,9 +158,22 @@ pub const CURVES: [(&str, &[[f32; 2]]); 4] = [
     ("S-curve", &[[0.0, 0.0], [0.3, 0.12], [0.7, 0.88], [1.0, 1.0]]),
 ];
 
+/// Below this a pen has too few steps left to tell a light press from a hard one.
+const LEAST_FULL: f32 = 0.01;
+
 impl PenSettings {
     pub fn response(&self) -> ResponseCurve {
         ResponseCurve::new(&self.curve)
+    }
+
+    /// A pen's reading as a share of full pressure, before the curve.
+    pub fn share(&self, reading: f32) -> f32 {
+        (reading / self.full.clamp(LEAST_FULL, 1.0)).clamp(0.0, 1.0)
+    }
+
+    /// Make the hand's hardest press full pressure, a little early so that it takes no straining.
+    pub fn fit(&mut self, hardest: f32) {
+        self.full = (hardest * 0.9).clamp(LEAST_FULL, 1.0);
     }
 }
 
@@ -207,6 +222,21 @@ mod tests {
         let s = f.seen();
         assert!(s.pen && s.tilt && s.eraser && !s.rotation);
         assert_eq!((f.take().len(), f.take().len(), f.now()), (1, 0, None));
+    }
+
+    #[test]
+    fn a_pen_that_stays_low_is_stretched_to_its_hardest_press() {
+        let mut s = PenSettings::default();
+        assert_eq!([0.0, 0.3, 1.0].map(|p| s.share(p)), [0.0, 0.3, 1.0], "nothing changes until it is asked for");
+        s.fit(0.08);
+        assert_eq!((s.share(0.0), s.share(0.08)), (0.0, 1.0));
+        assert!((s.share(0.036) - 0.5).abs() < 1e-3);
+        s.fit(1.0);
+        assert_eq!(s.share(1.0), 1.0);
+        for odd in [0.0, -1.0, 5.0] {
+            s.full = odd;
+            assert!((0.0..=1.0).contains(&s.share(0.5)), "{odd} in the settings file");
+        }
     }
 
     #[test]

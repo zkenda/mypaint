@@ -88,6 +88,7 @@ Pressure, tilt, barrel rotation, eraser end and pen buttons are read through Win
 the macOS tablet events, XInput2 or Wayland's tablet protocol. **Settings › Tablet** shows what your
 pen reports, live, next to the pressure curve and a place to try it.
 
+- Faint strokes however hard you press? *Fit to my pen* there makes your own hardest press full strength.
 - No pressure on Windows? Switch to WinTab there and restart the app.
 - Fingers move the canvas and never paint, and a palm is ignored while the pen is near. Both can be
   changed.

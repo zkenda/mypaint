@@ -116,7 +116,7 @@ fn tablet(app: &mut App, ui: &mut Ui) {
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
             ui.label("Pressure curve");
-            curve(app, ui, pen.map(|p| p.pressure));
+            curve(app, ui, pen.map(|p| app.set.pen.share(p.pressure)));
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
                 for (name, c) in CURVES {
@@ -129,9 +129,19 @@ fn tablet(app: &mut App, ui: &mut Ui) {
         ui.vertical(|ui| {
             ui.label("Try it here");
             test_area(app, ui);
-            if ui.button("Clear").clicked() {
-                app.ui.test_strokes.clear();
-            }
+            ui.horizontal(|ui| {
+                if ui.button("Clear").clicked() {
+                    app.ui.test_strokes.clear();
+                }
+                let label = if app.ui.fitting.is_some() { "Cancel" } else { "Fit to my pen" };
+                if ui.button(label).on_hover_text("For a pen that stays faint however hard you press").clicked() {
+                    app.ui.test_strokes.clear();
+                    app.ui.fitting = if app.ui.fitting.is_some() { None } else { Some(0.0) };
+                }
+                if app.set.pen.full < 1.0 && ui.button("Undo the fit").clicked() {
+                    app.set.pen.full = 1.0;
+                }
+            });
         });
     });
     ui.separator();
@@ -174,8 +184,8 @@ fn tablet(app: &mut App, ui: &mut Ui) {
         ui.label(RichText::new(format!("{frame:.1} ms")).monospace());
         ui.end_row();
     });
-    if seen.pen && seen.hardest < 0.7 && seen.lightest.is_some() {
-        widgets::hint(ui, "Your hardest press stays light. The Soft curve reaches full strength sooner.");
+    if seen.lightest.is_some() && app.set.pen.share(seen.hardest) < 0.7 {
+        widgets::hint(ui, "Your hardest press stays light. \"Fit to my pen\" makes it full strength.");
     }
     ui.separator();
     ui.label("Pen buttons");
@@ -265,6 +275,16 @@ fn test_area(app: &mut App, ui: &mut Ui) {
             s.extend(new);
         }
     }
+    if let Some(h) = app.ui.fitting {
+        if resp.is_pointer_button_down_on() {
+            app.ui.fitting = Some(h.max(app.hardest));
+        } else if h > 0.0 {
+            app.set.pen.fit(h);
+            app.ui.fitting = None;
+            app.ui.test_strokes.clear();
+            app.say("Fitted to your pen: try light and hard strokes");
+        }
+    }
     let p = ui.painter().with_clip_rect(r);
     p.rect_filled(r, 7.0, Color32::from_rgb(238, 237, 233));
     let ink = Color32::from_rgb(30, 32, 38);
@@ -277,7 +297,8 @@ fn test_area(app: &mut App, ui: &mut Ui) {
         }
     }
     if app.ui.test_strokes.is_empty() {
-        p.text(r.center(), Align2::CENTER_CENTER, "Draw light and hard strokes", FontId::proportional(12.0), Color32::from_gray(140));
+        let say = if app.ui.fitting.is_some() { "Press here as hard as for your darkest line, then lift" } else { "Draw light and hard strokes" };
+        p.text(r.center(), Align2::CENTER_CENTER, say, FontId::proportional(12.0), Color32::from_gray(140));
     }
 }
 

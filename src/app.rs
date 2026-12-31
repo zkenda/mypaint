@@ -175,6 +175,8 @@ pub struct App {
 
     pub events: Vec<Ev>,
     last_pen: Option<Pen>,
+    /// The hardest reading of this frame, as the pen reported it.
+    pub hardest: f32,
     pub pen_seen_at: f64,
     barrel_held: bool,
     keys: Vec<(Key, Option<Key>, bool, bool, Modifiers)>,
@@ -332,6 +334,7 @@ impl App {
             last_end: None,
             events: Vec::new(),
             last_pen: None,
+            hardest: 0.0,
             pen_seen_at: f64::NEG_INFINITY,
             barrel_held: false,
             keys: Vec::new(),
@@ -421,8 +424,9 @@ impl App {
         let pen_now = self.feed.now();
         let pens = if pen_now.is_some() || !readings.is_empty() { tablet::spread(&readings, self.last_pen, moves) } else { vec![None; moves] };
         self.last_pen = pen_now.or(readings.last().copied());
+        self.hardest = readings.iter().chain(&pen_now).fold(0.0, |h, p| p.pressure.max(h));
         let curve = self.set.pen.response();
-        let shape = |p: Option<Pen>| p.map(|p| Pen { pressure: curve.eval(p.pressure), ..p });
+        let shape = |p: Option<Pen>| p.map(|p| Pen { pressure: curve.eval(self.set.pen.share(p.pressure)), ..p });
         // Without a pen reader the system may still report a force with its touches.
         let force = craft_tablet::egui::pen_force(ctx);
 

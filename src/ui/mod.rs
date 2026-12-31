@@ -87,6 +87,8 @@ pub struct UiState {
     pub thumbs: HashMap<String, Option<TextureHandle>>,
     pub new_page: Option<[u32; 2]>,
     pub test_strokes: Vec<Vec<(egui::Pos2, f32)>>,
+    /// Waiting for the pen's hardest press, and how hard it was so far.
+    pub fitting: Option<f32>,
 
     // Reference board
     pub show_board: bool,

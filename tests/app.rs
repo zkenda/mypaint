@@ -12,6 +12,8 @@ struct Driver {
     time: f64,
     mods: Modifiers,
     data: std::path::PathBuf,
+    /// What the last frame drew.
+    drawn: Vec<egui::epaint::ClippedShape>,
 }
 
 impl Driver {
@@ -29,7 +31,7 @@ impl Driver {
         egui_extras::install_image_loaders(&ctx);
         let feed = Feed::default();
         let app = App::with(&ctx, Start::load(data.clone(), None), feed.clone());
-        let mut d = Self { ctx, app, feed, time: 1.0, mods: Modifiers::NONE, data };
+        let mut d = Self { ctx, app, feed, time: 1.0, mods: Modifiers::NONE, data, drawn: Vec::new() };
         for _ in 0..3 {
             d.frame(Vec::new());
         }
@@ -57,6 +59,16 @@ impl Driver {
         let mut out = self.ctx.run_ui(raw, |ui| app.frame(ui));
         // Nothing is drawn here, so nobody takes the textures.
         out.textures_delta.clear();
+        self.drawn = out.shapes;
+    }
+
+    /// The middle of `text` on the screen.
+    fn text(&self, text: &str) -> Pos2 {
+        let found = self.drawn.iter().find_map(|c| match &c.shape {
+            egui::Shape::Text(t) if t.galley.text() == text => Some(t.visual_bounding_rect().center()),
+            _ => None,
+        });
+        found.unwrap_or_else(|| panic!("{text:?} is not on the screen"))
     }
 
     fn at(&self, doc: [f64; 2]) -> Pos2 {
@@ -169,6 +181,51 @@ fn pen_pressure_shapes_the_stroke_and_a_mouse_paints_evenly() {
     d.stroke([100.0, 400.0], [700.0, 400.0], |_| None);
     let mouse = d.thickness(400);
     assert!(firm < 20 && mouse >= 38, "firm {firm}, mouse {mouse}");
+}
+
+#[test]
+fn a_pen_that_stays_low_is_fitted_with_one_hard_press() {
+    let mut d = Driver::new("fit");
+    d.app.pick_brush("digital/round");
+    d.app.brush_mut().settings.size = 40.0;
+    // However hard this pen is pressed, it reports a twelfth of what it could.
+    let low = |t: f32| pressing(0.08 * t);
+    d.stroke([100.0, 300.0], [700.0, 300.0], low);
+    assert!(d.thickness(680) < 10, "{} pixels before", d.thickness(680));
+    d.key(Key::Z, Modifiers::COMMAND);
+
+    // Press the pen at `at` with each of these readings, one a frame, and lift.
+    let press = |d: &mut Driver, at: Pos2, readings: &[f32]| {
+        d.feed.set(pressing(0.0));
+        d.frame(vec![Event::PointerMoved(at)]);
+        for (i, p) in readings.iter().enumerate() {
+            d.feed.set(pressing(*p));
+            d.frame(if i == 0 { vec![d.button(at, PointerButton::Primary, true)] } else { vec![Event::PointerMoved(at)] });
+        }
+        d.feed.set(pressing(0.0));
+        d.frame(vec![d.button(at, PointerButton::Primary, false)]);
+        for _ in 0..3 {
+            d.frame(Vec::new());
+        }
+    };
+    d.app.ui.settings = true;
+    for _ in 0..5 {
+        d.frame(Vec::new());
+    }
+    let button = d.text("Fit to my pen");
+    press(&mut d, button, &[0.01, 0.01]);
+    assert_eq!((d.app.ui.fitting, d.app.set.pen.full), (Some(0.0), 1.0), "the click on the button is not the press");
+    let area = d.text("Press here as hard as for your darkest line, then lift");
+    press(&mut d, area, &[0.02, 0.08, 0.05]);
+    assert_eq!(d.app.ui.fitting, None);
+    assert!((d.app.set.pen.full - 0.072).abs() < 1e-4, "{}", d.app.set.pen.full);
+
+    d.app.ui.settings = false;
+    d.feed.set(None);
+    d.frame(Vec::new());
+    d.stroke([100.0, 300.0], [700.0, 300.0], low);
+    let (thin, thick) = (d.thickness(150), d.thickness(680));
+    assert!(thin < 14 && thick > 32, "from {thin} to {thick} pixels after");
 }
 
 #[test]
